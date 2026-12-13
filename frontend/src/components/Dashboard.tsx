@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CountBars, RatingHistogram } from "./Charts";
 import { Heatmap } from "./Heatmap";
 import { FavoriteFilms, ProfileHeader } from "./ProfileHero";
@@ -39,6 +40,8 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
     const [y, m, day] = d.date.split("-").map(Number);
     return m - 1 === today.getMonth() && day === today.getDate() && y !== today.getFullYear();
   });
+  const [showAllOtd, setShowAllOtd] = useState(false);
+  const otdShown = showAllOtd ? onThisDay : onThisDay.slice(0, 6);
 
   const busiestMonth = maxBy(stats.watches_by_month);
   const biggestYear = maxBy(stats.watches_by_year);
@@ -86,9 +89,12 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
           )}
 
           {onThisDay.length > 0 && (
-            <Section title="on this day">
+            <Section
+              title="on this day"
+              action={<span className="text-[11px] text-fg-faint">{onThisDay.length} films</span>}
+            >
               <ul className="space-y-3">
-                {onThisDay.map((d, i) => (
+                {otdShown.map((d, i) => (
                   <li key={i} className="flex items-center gap-3 text-[13px]">
                     <span className="w-12 shrink-0 tabular-nums text-fg-faint">
                       {d.date.slice(0, 4)}
@@ -107,6 +113,14 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
                   </li>
                 ))}
               </ul>
+              {onThisDay.length > 6 && (
+                <button
+                  onClick={() => setShowAllOtd((v) => !v)}
+                  className="mt-3 text-[12px] text-fg-muted transition-colors hover:text-fg"
+                >
+                  {showAllOtd ? "show less" : `show ${onThisDay.length - 6} more`}
+                </button>
+              )}
             </Section>
           )}
 

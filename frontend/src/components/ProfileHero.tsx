@@ -24,9 +24,12 @@ export function ProfileHeader({ result }: { result: AnalyzeResult }) {
             />
           )}
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-              {profile.display_name ?? profile.username}
-            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+                {profile.display_name ?? profile.username}
+              </h1>
+              <ShareWrapped result={result} />
+            </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg-muted">
               <span>@{profile.username}</span>
               <span className="text-fg-faint">·</span>
@@ -40,22 +43,19 @@ export function ProfileHeader({ result }: { result: AnalyzeResult }) {
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-start gap-3 sm:items-end sm:pt-2">
-          <nav className="flex flex-wrap gap-x-6 gap-y-2">
-            {links.map(([label, href]) => (
-              <a
-                key={label}
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[13px] lowercase text-fg-muted transition-colors hover:text-fg"
-              >
-                {label}
-              </a>
-            ))}
-          </nav>
-          <ShareWrapped result={result} />
-        </div>
+        <nav className="flex flex-wrap gap-x-6 gap-y-2 sm:pt-2">
+          {links.map(([label, href]) => (
+            <a
+              key={label}
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[13px] lowercase text-fg-muted transition-colors hover:text-fg"
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
       </header>
     </Reveal>
   );

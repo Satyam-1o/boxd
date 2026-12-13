@@ -19,7 +19,6 @@ function WrappedCard({ result, innerRef }: { result: AnalyzeResult; innerRef: Re
       <img
         src={src}
         alt={title ?? ""}
-        crossOrigin="anonymous"
         className="h-full w-full object-cover"
       />
     ) : (
