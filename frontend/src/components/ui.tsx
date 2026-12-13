@@ -1,5 +1,14 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 
+export interface FilmLike {
+  slug?: string | null;
+  title: string;
+  year?: number | null;
+  rating?: number | null;
+  liked?: boolean;
+  poster_url?: string | null;
+}
+
 /** Fade-and-rise wrapper with an optional stagger delay. */
 export function Reveal({
   children,
@@ -115,6 +124,56 @@ export function Poster({
           loaded ? "opacity-100" : "opacity-0"
         } ${className}`}
       />
+    </div>
+  );
+}
+
+export function FilmTile({ film }: { film: FilmLike }) {
+  const inner = (
+    <>
+      <div className="aspect-[2/3] overflow-hidden rounded-lg border border-ink-line bg-ink-panel2 transition-all duration-300 group-hover:-translate-y-1.5 group-hover:border-accent/60">
+        <Poster src={film.poster_url} alt={film.title} />
+      </div>
+      <div className="mt-2 text-[11px] leading-tight">
+        <div className="truncate text-fg-muted transition-colors group-hover:text-fg">
+          {film.title}
+        </div>
+        <div className="flex items-center gap-1.5 text-fg-faint">
+          {film.year && <span>{film.year}</span>}
+          {film.rating != null && <Stars rating={film.rating} />}
+        </div>
+      </div>
+    </>
+  );
+  if (film.slug) {
+    return (
+      <a
+        href={`https://letterboxd.com/film/${film.slug}/`}
+        target="_blank"
+        rel="noreferrer"
+        className="group block"
+        title={film.title}
+      >
+        {inner}
+      </a>
+    );
+  }
+  return (
+    <div className="group block" title={film.title}>
+      {inner}
+    </div>
+  );
+}
+
+/** Horizontally scrolling row of film posters. */
+export function FilmStrip({ films }: { films: FilmLike[] }) {
+  return (
+    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
+      {films.map((f, i) => (
+        <div key={`${f.slug ?? f.title}-${i}`} className="w-24 shrink-0 sm:w-28">
+          <FilmTile film={f} />
+        </div>
+      ))}
     </div>
   );
 }

@@ -216,6 +216,8 @@ class AnalyzeResult(BaseModel):
     stats: StatsResult
     favorite_films: list[FilmCard] = Field(default_factory=list)
     diary: list[DiaryLog] = Field(default_factory=list)
+    five_star: list[FilmCard] = Field(default_factory=list)
+    comfort: list[FilmCard] = Field(default_factory=list)
     recommendations: list[Recommendation] = Field(default_factory=list)
     recommendations_available: bool = False
     recommendations_note: str | None = None

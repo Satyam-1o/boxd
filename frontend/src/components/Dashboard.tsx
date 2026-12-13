@@ -1,24 +1,53 @@
 import { CountBars, RatingHistogram } from "./Charts";
 import { Heatmap } from "./Heatmap";
 import { FavoriteFilms, ProfileHeader } from "./ProfileHero";
-import { BarList, Panel, PersonTile, RankList, Reveal, Section, StatLine } from "./ui";
+import {
+  BarList,
+  FilmStrip,
+  Panel,
+  PersonTile,
+  RankList,
+  Reveal,
+  Section,
+  StatLine,
+} from "./ui";
 import type { AnalyzeResult, CountItem } from "../types";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString());
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+function monthLabel(iso: string): string {
+  const [y, m] = iso.split("-").map(Number);
+  return `${MONTHS[m - 1]} ${y}`;
+}
+
+function maxBy(items: CountItem[]): CountItem | null {
+  if (!items.length) return null;
+  return items.reduce((a, b) => (b.count > a.count ? b : a));
+}
 
 export function Dashboard({ result }: { result: AnalyzeResult }) {
   const { profile, stats } = result;
   const empty = (msg: string) => <p className="text-sm text-fg-faint">{msg}</p>;
 
+  const today = new Date();
+  const recentlyWatched = [...result.diary]
+    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .slice(0, 14);
+
+  const onThisDay = result.diary.filter((d) => {
+    const [y, m, day] = d.date.split("-").map(Number);
+    return m - 1 === today.getMonth() && day === today.getDate() && y !== today.getFullYear();
+  });
+
+  const busiestMonth = maxBy(stats.watches_by_month);
+  const biggestYear = maxBy(stats.watches_by_year);
+  const mostRewatched = result.comfort[0]?.title ?? null;
+
   const peopleRow = (items: CountItem[]) => (
     <div className="grid grid-cols-4 gap-3">
       {items.slice(0, 4).map((p) => (
-        <PersonTile
-          key={p.label}
-          name={p.label}
-          image={p.poster_url}
-          sub={`${p.count} films`}
-        />
+        <PersonTile key={p.label} name={p.label} image={p.poster_url} sub={`${p.count} films`} />
       ))}
     </div>
   );
@@ -47,6 +76,40 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
 
           <FavoriteFilms films={result.favorite_films} />
 
+          {recentlyWatched.length > 0 && (
+            <Section
+              title="recently watched"
+              action={<span className="text-[11px] text-fg-faint">from your diary</span>}
+            >
+              <FilmStrip films={recentlyWatched} />
+            </Section>
+          )}
+
+          {onThisDay.length > 0 && (
+            <Section title="on this day">
+              <ul className="space-y-3">
+                {onThisDay.map((d, i) => (
+                  <li key={i} className="flex items-center gap-3 text-[13px]">
+                    <span className="w-12 shrink-0 tabular-nums text-fg-faint">
+                      {d.date.slice(0, 4)}
+                    </span>
+                    <a
+                      href={d.slug ? `https://letterboxd.com/film/${d.slug}/` : undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate text-fg transition-colors hover:text-accent"
+                    >
+                      {d.title}
+                    </a>
+                    {d.rating != null && (
+                      <span className="shrink-0 text-[11px] text-accent">{d.rating}★</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+
           <Section title="watch activity">
             <Panel>
               <Heatmap days={stats.watch_days} entries={result.diary} />
@@ -71,6 +134,21 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
               </div>
             </div>
           </Section>
+
+          {result.five_star.length > 0 && (
+            <Section
+              title="five stars"
+              action={<span className="text-[11px] text-fg-faint">{result.five_star.length} films</span>}
+            >
+              <FilmStrip films={result.five_star} />
+            </Section>
+          )}
+
+          {result.comfort.length > 0 && (
+            <Section title="comfort films" action={<span className="text-[11px] text-fg-faint">most rewatched</span>}>
+              <FilmStrip films={result.comfort} />
+            </Section>
+          )}
 
           <Section title="watching activity">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -99,9 +177,7 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
             <div className="grid gap-10 sm:grid-cols-2">
               <div>
                 <p className="mb-3 text-[11px] text-fg-faint">top genres</p>
-                {stats.top_genres.length
-                  ? <BarList items={stats.top_genres} showRating />
-                  : empty("—")}
+                {stats.top_genres.length ? <BarList items={stats.top_genres} showRating /> : empty("—")}
               </div>
               <div>
                 <p className="mb-3 text-[11px] text-fg-faint">genres you rate highest</p>
@@ -111,9 +187,7 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
               </div>
               <div>
                 <p className="mb-3 text-[11px] text-fg-faint">directors</p>
-                {stats.top_directors.length
-                  ? <BarList items={stats.top_directors} showRating />
-                  : empty("—")}
+                {stats.top_directors.length ? <BarList items={stats.top_directors} showRating /> : empty("—")}
               </div>
               <div>
                 <p className="mb-3 text-[11px] text-fg-faint">actors</p>
@@ -150,16 +224,36 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
                   label="hours watched"
                   value={stats.total_hours != null ? `${Math.round(stats.total_hours)}h` : "—"}
                 />
+              </div>
+            </Section>
+          </Reveal>
+
+          <Reveal delay={160}>
+            <Section title="records">
+              <div className="text-sm">
                 <StatLine
                   label="longest streak"
-                  value={stats.longest_streak ? `${stats.longest_streak}d` : "—"}
+                  value={stats.longest_streak ? `${stats.longest_streak} days` : "—"}
+                  accent
                 />
+                <StatLine
+                  label="busiest day"
+                  value={stats.busiest_day ? `${stats.busiest_day.count} · ${stats.busiest_day.label}` : "—"}
+                />
+                {busiestMonth && (
+                  <StatLine label="busiest month" value={`${busiestMonth.count} · ${monthLabel(busiestMonth.label)}`} />
+                )}
+                {biggestYear && (
+                  <StatLine label="biggest year" value={`${biggestYear.count} · ${biggestYear.label}`} />
+                )}
+                <StatLine label="most rewatched" value={mostRewatched ?? "—"} />
+                <StatLine label="watching since" value={stats.watching_since ?? "—"} />
               </div>
             </Section>
           </Reveal>
 
           {stats.fun_stats.length > 0 && (
-            <Reveal delay={180}>
+            <Reveal delay={200}>
               <Section title="fun facts">
                 <ul className="space-y-5">
                   {stats.fun_stats.map((f) => (

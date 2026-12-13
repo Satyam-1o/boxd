@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Callable
 
 from .cache import Cache
@@ -223,6 +224,30 @@ async def analyze(
             )
         diary_logs.sort(key=lambda x: x.date, reverse=True)
 
+        five_star_cards = [
+            card(f)
+            for f in sorted(
+                (f for f in enriched if f.rating == 5.0),
+                key=lambda f: (
+                    1 if (f.tmdb and f.tmdb.poster_path) else 0,
+                    f.year or 0,
+                ),
+                reverse=True,
+            )
+        ][:60]
+
+        rewatch_counts = Counter(d.letterboxd_id for d in diary if d.letterboxd_id)
+        by_lbid = {f.letterboxd_id: f for f in enriched if f.letterboxd_id}
+        comfort_cards: list[FilmCard] = []
+        for lb_id, cnt in rewatch_counts.most_common():
+            if cnt < 2:
+                break
+            f = by_lbid.get(lb_id)
+            if f:
+                comfort_cards.append(card(f))
+            if len(comfort_cards) >= 8:
+                break
+
         return AnalyzeResult(
             profile=ProfileSummary(
                 username=username,
@@ -239,6 +264,8 @@ async def analyze(
             stats=stats,
             favorite_films=favorite_cards,
             diary=diary_logs,
+            five_star=five_star_cards,
+            comfort=comfort_cards,
             recommendations=recommendations,
             recommendations_available=bool(recommendations),
             recommendations_note=note,

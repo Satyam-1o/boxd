@@ -102,6 +102,8 @@ export interface AnalyzeResult {
   stats: StatsResult;
   favorite_films: FilmCard[];
   diary: DiaryLog[];
+  five_star: FilmCard[];
+  comfort: FilmCard[];
   recommendations: Recommendation[];
   recommendations_available: boolean;
   recommendations_note?: string | null;

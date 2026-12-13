@@ -74,12 +74,14 @@ npm run dev        # http://localhost:5173 (proxies /api -> :8010)
 
 ## UI
 
-The dashboard mirrors an editorial, monospace layout: a centered header, a main
-column (bio → favorite films → top 4 → charts → breakdowns → poster gallery of
-every logged film with All/Liked/Rated filters) and a sidebar with a **GitHub-style
-watch calendar** — click any day to see the films you watched that day — plus a
-stats ledger and fun facts. Sections fade in on load, posters shimmer while
-loading, and the analysis screen previews the dashboard with skeletons.
+The dashboard is an editorial, monospace layout: a centered header, then a main
+column — bio → favorite films → recently watched → on this day → full-width watch
+calendar → your top 4 (genres + director/actor tiles) → five-star gallery →
+comfort films → charts → breakdowns — and a sidebar with a stats ledger,
+**records** (longest streak, busiest day/month/year, most rewatched) and fun
+facts. Click any day in the calendar to see the films watched that day.
+Recommendations can be refreshed for a new set. Sections fade in, posters
+shimmer while loading, and the analysis screen previews the layout with skeletons.
 
 ## Tests
 
