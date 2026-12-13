@@ -251,32 +251,6 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
               </div>
             </Section>
           </Reveal>
-
-          {stats.fun_stats.length > 0 && (
-            <Reveal delay={200}>
-              <Section title="fun facts">
-                <ul className="space-y-5">
-                  {stats.fun_stats.map((f) => (
-                    <li key={f.label} className="flex gap-3">
-                      {f.poster_url && (
-                        <img
-                          src={f.poster_url}
-                          alt={f.value}
-                          loading="lazy"
-                          className="h-16 w-11 shrink-0 rounded border border-ink-line object-cover"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-[11px] text-fg-faint">{f.label}</div>
-                        <div className="truncate text-sm text-fg">{f.value}</div>
-                        {f.detail && <div className="text-xs text-fg-muted">{f.detail}</div>}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </Section>
-            </Reveal>
-          )}
         </aside>
       </div>
     </div>
