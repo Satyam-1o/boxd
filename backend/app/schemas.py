@@ -191,6 +191,10 @@ class Recommendation(BaseModel):
     source: Literal["similar", "discover", "watchlist"]
 
 
+class RecommendationRefresh(BaseModel):
+    recommendations: list[Recommendation] = Field(default_factory=list)
+
+
 # --------------------------------------------------------------------------
 # API payload
 # --------------------------------------------------------------------------

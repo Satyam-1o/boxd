@@ -1,4 +1,4 @@
-import type { JobStatus } from "./types";
+import type { JobStatus, Recommendation } from "./types";
 
 // Same-origin by default (Vite proxies /api to the backend in dev).
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -29,4 +29,16 @@ export async function startAnalyze(profile: string): Promise<JobStatus> {
 export async function getJob(jobId: string): Promise<JobStatus> {
   const res = await fetch(`${API_BASE}/api/analyze/${jobId}`);
   return json<JobStatus>(res);
+}
+
+export async function refreshRecommendations(
+  jobId: string,
+): Promise<Recommendation[]> {
+  const seed = Math.floor(Math.random() * 1_000_000_000);
+  const res = await fetch(
+    `${API_BASE}/api/analyze/${jobId}/recommendations?seed=${seed}`,
+    { method: "POST" },
+  );
+  const data = await json<{ recommendations: Recommendation[] }>(res);
+  return data.recommendations;
 }

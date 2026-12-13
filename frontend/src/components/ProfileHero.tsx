@@ -7,6 +7,7 @@ export function ProfileHeader({ result }: { result: AnalyzeResult }) {
   const links: [string, string][] = [
     ["profile", profile.profile_url],
     ["diary", base + "diary/"],
+    ["films", base + "films/"],
     ["watchlist", base + "watchlist/"],
   ];
 
@@ -27,16 +28,6 @@ export function ProfileHeader({ result }: { result: AnalyzeResult }) {
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg-muted">
               <span>@{profile.username}</span>
-              <span className="text-fg-faint">·</span>
-              <a
-                href={base + "films/"}
-                target="_blank"
-                rel="noreferrer"
-                className="link"
-                title="all films on letterboxd"
-              >
-                films ↗
-              </a>
               <span className="text-fg-faint">·</span>
               <span>{(profile.films ?? stats.films_watched).toLocaleString()} films</span>
               {profile.member_since && (

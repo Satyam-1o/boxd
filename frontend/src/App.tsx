@@ -4,8 +4,6 @@ import { ProgressView } from "./components/ProgressView";
 import { Recommendations } from "./components/Recommendations";
 import { useAnalyze } from "./hooks/useAnalyze";
 
-const NAV = ["films", "lists", "members", "journal"];
-
 export default function App() {
   const { job, loading, error, analyze, reset } = useAnalyze();
 
@@ -26,15 +24,7 @@ export default function App() {
             <span className="text-lg font-semibold tracking-tight lowercase">boxd</span>
             <span className="mt-1 h-1.5 w-1.5 rounded-full bg-accent" />
           </button>
-          <nav className="hidden items-center gap-7 sm:flex">
-            {NAV.map((item) => (
-              <span
-                key={item}
-                className="text-[13px] lowercase text-fg-muted transition-colors hover:text-fg"
-              >
-                {item}
-              </span>
-            ))}
+          <nav className="flex items-center gap-7">
             {done && (
               <button onClick={reset} className="link text-[13px]">
                 analyze another ↗
@@ -51,6 +41,8 @@ export default function App() {
               <Dashboard result={done} />
               <div className="mx-auto max-w-6xl px-6">
                 <Recommendations
+                  key={job?.job_id}
+                  jobId={job?.job_id}
                   items={done.recommendations}
                   available={done.recommendations_available}
                   note={done.recommendations_note}

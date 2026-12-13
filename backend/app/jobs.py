@@ -9,7 +9,9 @@ from dataclasses import dataclass, field
 from .analyze import analyze
 from .cache import Cache
 from .config import Settings
-from .schemas import AnalyzeResult
+from .schemas import AnalyzeResult, EnrichedFilm, Recommendation, WatchlistFilm
+from .services.recommend import recommend
+from .services.tmdb import TmdbClient
 
 STAGE_LABELS = {
     "queued": "Queued",
@@ -35,6 +37,9 @@ class Job:
     error: str | None = None
     result: AnalyzeResult | None = None
     warnings: list[str] = field(default_factory=list)
+    # kept so recommendations can be re-rolled without re-scraping
+    enriched: list[EnrichedFilm] | None = None
+    watchlist: list[WatchlistFilm] | None = None
 
 
 class JobManager:
@@ -61,8 +66,14 @@ class JobManager:
             job.stage = stage
             job.progress = max(job.progress, progress)
 
+        def on_assets(enriched, watchlist) -> None:
+            job.enriched = enriched
+            job.watchlist = watchlist
+
         try:
-            result = await analyze(job.profile_input, self.cache, self.settings, on_progress)
+            result = await analyze(
+                job.profile_input, self.cache, self.settings, on_progress, on_assets
+            )
             job.result = result
             job.status = "done"
             job.stage = "done"
@@ -70,6 +81,21 @@ class JobManager:
         except Exception as exc:  # surface a friendly message to the client
             job.status = "error"
             job.error = str(exc) or exc.__class__.__name__
+
+    async def refresh_recommendations(
+        self, job_id: str, seed: int | None = None
+    ) -> list[Recommendation] | None:
+        """Re-roll recommendations for a finished job (same taste, new picks)."""
+        job = self._jobs.get(job_id)
+        if job is None or job.enriched is None or not self.settings.tmdb_enabled:
+            return None
+        tmdb = TmdbClient(self.cache, self.settings)
+        try:
+            return await recommend(
+                job.enriched, job.watchlist or [], tmdb, limit=10, seed=seed
+            )
+        finally:
+            await tmdb.aclose()
 
     def prune(self, keep: int = 50) -> None:
         if len(self._jobs) <= keep:

@@ -9,6 +9,7 @@ user has already watched.
 from __future__ import annotations
 
 import asyncio
+import random
 from collections import Counter, defaultdict
 
 from ..schemas import EnrichedFilm, Recommendation, TmdbMovie, WatchlistFilm
@@ -64,19 +65,26 @@ def _build_taste(films: list[EnrichedFilm]) -> dict[str, dict[str, float]]:
     }
 
 
-def _seed_films(films: list[EnrichedFilm]) -> list[EnrichedFilm]:
+def _seed_films(
+    films: list[EnrichedFilm], rng: random.Random | None = None
+) -> list[EnrichedFilm]:
     with_ids = [f for f in films if f.tmdb is not None]
     with_ids.sort(key=_film_weight, reverse=True)
-    return [f for f in with_ids if _film_weight(f) > 0][:SEED_LIMIT] or with_ids[:SEED_LIMIT]
+    ranked = [f for f in with_ids if _film_weight(f) > 0] or with_ids
+    pool = ranked[: SEED_LIMIT * 3]
+    if rng is not None and len(pool) > SEED_LIMIT:
+        return rng.sample(pool, SEED_LIMIT)
+    return pool[:SEED_LIMIT]
 
 
 class _Candidate:
-    __slots__ = ("movie", "seeds", "source")
+    __slots__ = ("movie", "seeds", "source", "jitter")
 
     def __init__(self, movie: TmdbMovie, source: str):
         self.movie = movie
         self.seeds: set[str] = set()
         self.source = source
+        self.jitter = 0.0
 
 
 async def recommend(
@@ -84,10 +92,12 @@ async def recommend(
     watchlist: list[WatchlistFilm],
     tmdb: TmdbClient,
     limit: int = 10,
+    seed: int | None = None,
 ) -> list[Recommendation]:
+    rng = random.Random(seed)
     taste = _build_taste(films)
     watched_ids = {f.tmdb.tmdb_id for f in films if f.tmdb}
-    seeds = _seed_films(films)
+    seeds = _seed_films(films, rng if seed is not None else None)
 
     candidates: dict[int, _Candidate] = {}
 
@@ -136,7 +146,7 @@ async def recommend(
                 "vote_count.gte": 400,
                 "vote_average.gte": 6.5,
                 "include_adult": "false",
-                "page": 1,
+                "page": rng.randint(1, 3),
             }
         )
         discover_tasks.append(
@@ -146,7 +156,7 @@ async def recommend(
                 "vote_count.gte": 250,
                 "vote_average.gte": 7.0,
                 "include_adult": "false",
-                "page": 1,
+                "page": rng.randint(1, 3),
             }
         )
     if top_keywords:
@@ -158,7 +168,7 @@ async def recommend(
                     "sort_by": "vote_average.desc",
                     "vote_count.gte": 200,
                     "include_adult": "false",
-                    "page": 1,
+                    "page": rng.randint(1, 3),
                 }
             )
 
@@ -246,7 +256,9 @@ async def recommend(
             s += 0.3
         return s
 
-    ranked = sorted(pool, key=full_score, reverse=True)
+    for c in pool:
+        c.jitter = rng.uniform(-0.06, 0.06)
+    ranked = sorted(pool, key=lambda c: full_score(c) * (1 + c.jitter), reverse=True)
     top: list[_Candidate] = []
     watchlist_picks = 0
     for c in ranked:

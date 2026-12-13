@@ -154,8 +154,6 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
                   label="longest streak"
                   value={stats.longest_streak ? `${stats.longest_streak}d` : "—"}
                 />
-                <StatLine label="following" value={n(profile.following)} />
-                <StatLine label="followers" value={n(profile.followers)} />
               </div>
             </Section>
           </Reveal>

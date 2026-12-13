@@ -11,7 +11,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from .cache import get_cache
 from .config import get_settings
 from .jobs import STAGE_LABELS, JobManager, spawn
-from .schemas import AnalyzeRequest, JobStatus
+from .schemas import AnalyzeRequest, JobStatus, RecommendationRefresh
 
 settings = get_settings()
 cache = get_cache(settings.cache_db, default_ttl=settings.cache_ttl_hours * 3600)
@@ -75,3 +75,18 @@ async def get_analyze(job_id: str) -> JobStatus:
     if job is None:
         raise HTTPException(status_code=404, detail="Unknown job id.")
     return _job_response(job)
+
+
+@app.post("/api/analyze/{job_id}/recommendations", response_model=RecommendationRefresh)
+async def refresh_recommendations(
+    job_id: str, seed: int | None = None
+) -> RecommendationRefresh:
+    job = jobs.get(job_id)
+    if job is None or job.status != "done":
+        raise HTTPException(status_code=404, detail="Unknown or unfinished job.")
+    recs = await jobs.refresh_recommendations(job_id, seed)
+    if recs is None:
+        raise HTTPException(
+            status_code=409, detail="Recommendations aren't available for this analysis."
+        )
+    return RecommendationRefresh(recommendations=recs)

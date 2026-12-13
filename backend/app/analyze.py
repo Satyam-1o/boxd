@@ -22,6 +22,7 @@ from .services.stats import compute_stats
 from .services.tmdb import TmdbClient, TmdbDisabled
 
 ProgressFn = Callable[[str, str, float], None]
+AssetsFn = Callable[[list[EnrichedFilm], list[WatchlistFilm]], None]
 
 
 def _noop(stage: str, label: str, progress: float) -> None:  # pragma: no cover
@@ -120,6 +121,7 @@ async def analyze(
     cache: Cache,
     settings: Settings,
     on_progress: ProgressFn = _noop,
+    on_assets: AssetsFn | None = None,
 ) -> AnalyzeResult:
     warnings: list[str] = []
     username = username_from_input(profile_input)
@@ -175,6 +177,9 @@ async def analyze(
             note = "Add a TMDB API key to unlock personalized recommendations."
 
         on_progress("done", "Done", 1.0)
+
+        if on_assets is not None:
+            on_assets(enriched, watchlist)
 
         def card(f: EnrichedFilm) -> FilmCard:
             return FilmCard(
