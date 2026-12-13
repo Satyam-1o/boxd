@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toPng } from "html-to-image";
 import type { AnalyzeResult } from "../types";
 
@@ -209,9 +210,9 @@ function WrappedModal({ result, onClose }: { result: AnalyzeResult; onClose: () 
     setBusy(false);
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto overscroll-contain bg-black/80 p-4 backdrop-blur-sm sm:items-center"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -262,6 +263,7 @@ function WrappedModal({ result, onClose }: { result: AnalyzeResult; onClose: () 
           <span className="text-xs text-fg-faint">{msg}</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
