@@ -1,24 +1,61 @@
+import { useCallback, useEffect, useState } from "react";
 import { Dashboard } from "./components/Dashboard";
 import { Landing } from "./components/Landing";
 import { ProgressView } from "./components/ProgressView";
 import { Recommendations } from "./components/Recommendations";
+import { SharedWrapped } from "./components/Wrapped";
 import { useAnalyze } from "./hooks/useAnalyze";
+import { readWrappedFromLocation, type WrappedView } from "./share";
+
+function clearHash() {
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+}
 
 export default function App() {
   const { job, loading, error, analyze, reset } = useAnalyze();
+  const [shared, setShared] = useState<WrappedView | null>(() => readWrappedFromLocation());
+
+  useEffect(() => {
+    const onHash = () => setShared(readWrappedFromLocation());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const handleAnalyze = useCallback(
+    (profile: string) => {
+      clearHash();
+      setShared(null);
+      analyze(profile);
+    },
+    [analyze],
+  );
+
+  const handleReset = useCallback(() => {
+    clearHash();
+    setShared(null);
+    reset();
+  }, [reset]);
 
   const done = job?.status === "done" && job.result ? job.result : null;
   const jobError = job?.status === "error" ? job.error ?? "Analysis failed." : null;
   const failure = error ?? jobError;
   const showProgress = loading || job?.status === "running" || job?.status === "queued";
-  const view = done ? "done" : failure ? "error" : showProgress ? "progress" : "landing";
+  const view = done
+    ? "done"
+    : shared
+      ? "shared"
+      : failure
+        ? "error"
+        : showProgress
+          ? "progress"
+          : "landing";
 
   return (
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-30 border-b border-ink-line bg-ink-bg/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <button
-            onClick={reset}
+            onClick={handleReset}
             className="flex items-center gap-2 text-fg transition-opacity hover:opacity-80"
           >
             <span className="text-lg font-semibold tracking-tight lowercase">boxd</span>
@@ -26,7 +63,7 @@ export default function App() {
           </button>
           <nav className="flex items-center gap-7">
             {done && (
-              <button onClick={reset} className="link text-[13px]">
+              <button onClick={handleReset} className="link text-[13px]">
                 analyze another ↗
               </button>
             )}
@@ -49,6 +86,8 @@ export default function App() {
                 />
               </div>
             </>
+          ) : shared ? (
+            <SharedWrapped view={shared} onOwn={handleReset} />
           ) : failure ? (
             <div className="mx-auto max-w-xl px-6 py-28 text-center">
               <h2 className="text-xl text-fg">couldn't analyze that profile</h2>
@@ -56,7 +95,7 @@ export default function App() {
                 {failure}
               </p>
               <button
-                onClick={reset}
+                onClick={handleReset}
                 className="mt-8 rounded-lg bg-fg px-5 py-2 text-xs text-ink-bg transition-colors hover:bg-accent hover:text-white"
               >
                 try again
@@ -65,7 +104,7 @@ export default function App() {
           ) : showProgress ? (
             <ProgressView job={job} />
           ) : (
-            <Landing onAnalyze={analyze} loading={loading} error={error} />
+            <Landing onAnalyze={handleAnalyze} loading={loading} error={error} />
           )}
         </div>
       </main>
