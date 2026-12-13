@@ -82,6 +82,8 @@ comfort films → charts → breakdowns — and a sidebar with a stats ledger,
 facts. Click any day in the calendar to see the films watched that day.
 Recommendations can be refreshed for a new set. Sections fade in, posters
 shimmer while loading, and the analysis screen previews the layout with skeletons.
+A **share wrapped** button opens a generated summary card you can download as a
+PNG, share natively, or copy a caption from.
 
 ## Tests
 

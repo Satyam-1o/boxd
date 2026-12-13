@@ -1,4 +1,5 @@
 import { Poster, Reveal, Section } from "./ui";
+import { ShareWrapped } from "./Wrapped";
 import type { AnalyzeResult } from "../types";
 
 export function ProfileHeader({ result }: { result: AnalyzeResult }) {
@@ -39,19 +40,22 @@ export function ProfileHeader({ result }: { result: AnalyzeResult }) {
             </p>
           </div>
         </div>
-        <nav className="flex flex-wrap gap-x-6 gap-y-2 sm:pt-2">
-          {links.map(([label, href]) => (
-            <a
-              key={label}
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[13px] lowercase text-fg-muted transition-colors hover:text-fg"
-            >
-              {label}
-            </a>
-          ))}
-        </nav>
+        <div className="flex flex-col items-start gap-3 sm:items-end sm:pt-2">
+          <nav className="flex flex-wrap gap-x-6 gap-y-2">
+            {links.map(([label, href]) => (
+              <a
+                key={label}
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[13px] lowercase text-fg-muted transition-colors hover:text-fg"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          <ShareWrapped result={result} />
+        </div>
       </header>
     </Reveal>
   );
