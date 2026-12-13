@@ -1,0 +1,77 @@
+"""FastAPI application entrypoint."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+
+from .cache import get_cache
+from .config import get_settings
+from .jobs import STAGE_LABELS, JobManager, spawn
+from .schemas import AnalyzeRequest, JobStatus
+
+settings = get_settings()
+cache = get_cache(settings.cache_db, default_ttl=settings.cache_ttl_hours * 3600)
+jobs = JobManager(cache, settings)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    cache.purge_expired()
+    yield
+    cache.close()
+
+
+app = FastAPI(title="Boxd API", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+# The film gallery payload can be large; gzip keeps it snappy.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    return {
+        "status": "ok",
+        "tmdb_configured": settings.tmdb_enabled,
+    }
+
+
+def _job_response(job) -> JobStatus:
+    return JobStatus(
+        job_id=job.id,
+        status=job.status,
+        stage=job.stage,
+        stage_label=STAGE_LABELS.get(job.stage),
+        progress=round(job.progress, 3),
+        error=job.error,
+        result=job.result,
+        warnings=job.warnings,
+    )
+
+
+@app.post("/api/analyze", response_model=JobStatus)
+async def start_analyze(payload: AnalyzeRequest) -> JobStatus:
+    if not payload.profile.strip():
+        raise HTTPException(status_code=400, detail="Please provide a Letterboxd profile.")
+    jobs.prune()
+    job = jobs.create(payload.profile.strip())
+    spawn(jobs, job.id)
+    return _job_response(job)
+
+
+@app.get("/api/analyze/{job_id}", response_model=JobStatus)
+async def get_analyze(job_id: str) -> JobStatus:
+    job = jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Unknown job id.")
+    return _job_response(job)

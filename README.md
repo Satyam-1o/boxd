@@ -1,0 +1,101 @@
+# Boxd — Letterboxd analyzer & recommender
+
+Paste a Letterboxd profile, get a detailed breakdown of your film taste, and
+get recommendations for films you haven't watched.
+
+- **Backend:** FastAPI (Python) — scrapes Letterboxd, enriches with TMDB,
+  computes stats, and scores recommendations.
+- **Frontend:** Vite + React + TypeScript + Tailwind + Recharts.
+
+## How it works
+
+1. **Scrape** the public Letterboxd pages + official RSS feed:
+   - `/USERNAME/films/page/N/` → every watched film (title, year, rating, like)
+   - `/USERNAME/diary/` → dated watch history (streaks, heatmaps)
+   - `/USERNAME/watchlist/` → watchlist
+   - `/USERNAME/rss/` → recent activity **including TMDB ids**
+2. **Enrich** with TMDB (genres, directors, cast, keywords, runtime).
+   `letterboxd.com` is behind Cloudflare and blocks the TLS fingerprint of
+   plain HTTP clients, so the scraper uses `curl_cffi` with a browser
+   impersonation profile.
+3. **Stats** — totals, rating distribution, watch activity, decades, genres,
+   directors/actors, languages/countries/themes, plus fun facts (deep cuts,
+   contrarian ratings, comfort films).
+4. **Recommendations** — a rating/like-weighted taste vector scored against a
+   candidate pool from TMDB *similar*, *recommendations*, *discover*, and your
+   watchlist. Already-watched films are excluded. Each pick gets a "why".
+
+All responses are cached on disk (`backend/cache.sqlite3`), so repeat runs are
+instant and Letterboxd is only hit on a cache miss.
+
+## Setup
+
+### 1. Backend
+
+```bash
+cd backend
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env          # then set TMDB_API_KEY
+.venv/bin/uvicorn app.main:app --port 8010 --reload
+```
+
+Get a free TMDB key at <https://www.themoviedb.org/settings/api>. Without it
+the app still works but shows core stats only (no genre/director breakdowns or
+recommendations).
+
+### 2. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173 (proxies /api -> :8010)
+```
+
+## API
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`  | `/api/health` | liveness + whether TMDB is configured |
+| `POST` | `/api/analyze` | `{"profile": "letterboxd.com/user"}` → `{ job_id }` |
+| `GET`  | `/api/analyze/{job_id}` | job status, stage, progress, and result |
+
+## Configuration (`backend/.env`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `TMDB_API_KEY` | — | v3 key or v4 read token |
+| `LETTERBOXD_CONCURRENCY` | `4` | concurrent requests to letterboxd.com |
+| `MAX_PAGES` | `200` | pages of `/films/` to walk (72 films/page) — high enough for every film |
+| `DIARY_MAX_PAGES` | `60` | pages of `/diary/` to walk (50 entries/page) |
+| `ENRICH_CAP` | `0` | films to enrich with TMDB metadata (`0` = every film) |
+| `DETAIL_CAP` | `300` | films to fetch full credits+keywords for |
+| `CACHE_TTL_HOURS` | `12` | how long scraped pages stay cached |
+
+## UI
+
+The dashboard mirrors an editorial, monospace layout: a centered header, a main
+column (bio → favorite films → top 4 → charts → breakdowns → poster gallery of
+every logged film with All/Liked/Rated filters) and a sidebar with a **GitHub-style
+watch calendar** — click any day to see the films you watched that day — plus a
+stats ledger and fun facts. Sections fade in on load, posters shimmer while
+loading, and the analysis screen previews the dashboard with skeletons.
+
+## Tests
+
+```bash
+cd backend
+.venv/bin/python -m pytest -q
+```
+
+Parser tests run against saved HTML fixtures (no network); the recommendation
+engine is tested with a fake TMDB client.
+
+## Notes & limitations
+
+- Letterboxd has no public API and its ToS discourages scraping. This app uses
+  polite, cached, user-initiated requests only and redistributes no data.
+- By default every logged film is fetched and enriched with TMDB, so the first
+  run of a large library can take a minute or two. Everything is cached, so
+  later runs are near-instant.
+- Private profiles can't be analyzed.
