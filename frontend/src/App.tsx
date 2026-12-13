@@ -6,6 +6,7 @@ import { Recommendations } from "./components/Recommendations";
 import { SharedWrapped } from "./components/Wrapped";
 import { useAnalyze } from "./hooks/useAnalyze";
 import { readWrappedFromLocation, type WrappedView } from "./share";
+import { Logo } from "./components/Logo";
 
 function clearHash() {
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -56,10 +57,10 @@ export default function App() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <button
             onClick={handleReset}
-            className="flex items-center gap-2 text-fg transition-opacity hover:opacity-80"
+            className="flex items-center gap-2.5 text-fg transition-opacity hover:opacity-80"
           >
+            <Logo size={22} className="text-fg" />
             <span className="text-lg font-semibold tracking-tight lowercase">boxd</span>
-            <span className="mt-1 h-1.5 w-1.5 rounded-full bg-accent" />
           </button>
           <nav className="flex items-center gap-7">
             {done && (
