@@ -13,7 +13,7 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import date
 
-from curl_cffi.requests import AsyncSession
+import cloudscraper
 from selectolax.lexbor import LexborHTMLParser
 
 from ..cache import Cache
@@ -346,18 +346,21 @@ class LetterboxdClient:
         self.cache = cache
         self.settings = settings
         self._sem = asyncio.Semaphore(max(1, settings.letterboxd_concurrency))
-        # curl_cffi impersonates a real browser's TLS fingerprint, which is
-        # required because letterboxd.com (behind Cloudflare) blocks the TLS
-        # fingerprint of Python's default HTTP clients with a 403.
-        self._client = AsyncSession(
-            impersonate="chrome",
-            timeout=settings.letterboxd_timeout,
-            allow_redirects=True,
+        # cloudscraper solves Cloudflare's JS challenge — AWS/datacenter IPs get
+        # a "Just a moment..." 403 that plain HTTP clients (even with browser
+        # TLS fingerprints) cannot pass.
+        self._scraper = cloudscraper.create_scraper(
+            browser={
+                "browser": "chrome",
+                "platform": "linux",
+                "desktop": True,
+                "mobile": False,
+            }
         )
         self._page_cache_ttl = settings.cache_ttl_hours * 3600
 
     async def aclose(self) -> None:
-        await self._client.close()
+        self._scraper.close()
 
     async def _get_text(self, url: str) -> str | None:
         key = f"lb:{url}"
@@ -367,14 +370,25 @@ class LetterboxdClient:
         last_exc: LetterboxdError | None = None
         for attempt in range(3):
             async with self._sem:
-                resp = await self._client.get(f"{BASE}{url}")
+                try:
+                    resp = await asyncio.to_thread(
+                        self._scraper.get,
+                        f"{BASE}{url}",
+                        timeout=self.settings.letterboxd_timeout,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = LetterboxdError(f"request failed for {url}: {exc}")
+                    resp = None
+            if resp is None:
+                await asyncio.sleep(1.5 * (attempt + 1))
+                continue
             if resp.status_code == 404:
                 return None
-            if resp.status_code in (429, 503):
+            if resp.status_code in (403, 429, 503):
                 last_exc = LetterboxdError(
-                    f"letterboxd.com rate-limited us (HTTP {resp.status_code})"
+                    f"letterboxd.com returned HTTP {resp.status_code} for {url}"
                 )
-                await asyncio.sleep(1.5 * (2**attempt))
+                await asyncio.sleep(1.5 * (attempt + 1))
                 continue
             if resp.status_code != 200:
                 raise LetterboxdError(
@@ -387,9 +401,25 @@ class LetterboxdClient:
             raise last_exc
         return None
 
+    async def _fallback_profile(self, username: str) -> ProfileHeader:
+        """Build a header from RSS when the profile root is blocked."""
+        display = None
+        try:
+            rss = await self._get_text(f"/{username}/rss/")
+        except LetterboxdError:
+            rss = None
+        if rss:
+            m = re.search(r"<channel>.*?<title>(.*?)</title>", rss, re.S)
+            if m:
+                display = _clean(re.sub(r"^Letterboxd\s*-\s*", "", m.group(1))) or None
+        return ProfileHeader(username=username, display_name=display)
+
     # -- profile ---------------------------------------------------------
     async def get_profile(self, username: str) -> ProfileHeader:
-        html = await self._get_text(f"/{username}/")
+        try:
+            html = await self._get_text(f"/{username}/")
+        except LetterboxdError:
+            return await self._fallback_profile(username)
         if html is None or "Not Found" in html[:2000] and "profile" not in html.lower():
             raise ProfileNotFound(f"Letterboxd user '{username}' was not found.")
         title = re.search(r"<title>(.*?)</title>", html, re.S)

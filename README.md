@@ -15,9 +15,10 @@ get recommendations for films you haven't watched.
    - `/USERNAME/watchlist/` → watchlist
    - `/USERNAME/rss/` → recent activity **including TMDB ids**
 2. **Enrich** with TMDB (genres, directors, cast, keywords, runtime).
-   `letterboxd.com` is behind Cloudflare and blocks the TLS fingerprint of
-   plain HTTP clients, so the scraper uses `curl_cffi` with a browser
-   impersonation profile.
+   `letterboxd.com` sits behind Cloudflare, which challenges datacenter IPs
+   (e.g. AWS) with a JS step. The scraper uses `cloudscraper` to pass it and,
+   if the profile root page is still challenged, degrades the header (name from
+   RSS, counts derived from the lists).
 3. **Stats** — totals, rating distribution, watch activity, decades, genres,
    directors/actors, languages/countries/themes, plus fun facts (deep cuts,
    contrarian ratings, comfort films).

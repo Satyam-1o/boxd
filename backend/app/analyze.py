@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 from collections.abc import Callable
+from datetime import date
 
 from .cache import Cache
 from .config import Settings
@@ -156,6 +157,16 @@ async def analyze(
 
         on_progress("rss", "Reading recent activity", 0.36)
         _, rss_hint = await lb.get_rss(username)
+
+        # Fill header fields that may be unavailable when the profile root is
+        # Cloudflare-challenged (common on datacenter/AWS IPs).
+        if profile.films is None and films:
+            profile.films = len(films)
+        if profile.this_year is None:
+            current_year = date.today().year
+            profile.this_year = sum(
+                1 for d in diary if d.watched_date and d.watched_date.year == current_year
+            )
 
         enriched: list[EnrichedFilm]
         if tmdb and films:
