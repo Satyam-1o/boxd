@@ -123,6 +123,27 @@ export function FavoriteFilms({
           </Reveal>
         ))}
       </div>
+      {source !== "profile" && (
+        <p className="mt-3 text-[11px] text-fg-faint">
+          {source === "custom" ? (
+            "saved on this device and in your wrapped card."
+          ) : (
+            <>
+              letterboxd exports don't include pinned favourites — these are
+              inferred.{" "}
+              {onEdit && (
+                <button
+                  type="button"
+                  onClick={onEdit}
+                  className="text-fg-muted underline decoration-ink-line2 underline-offset-2 transition-colors hover:text-accent"
+                >
+                  pick your own
+                </button>
+              )}
+            </>
+          )}
+        </p>
+      )}
     </Section>
   );
 }
