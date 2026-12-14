@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { BlindSpots } from "./components/BlindSpots";
 import { Dashboard } from "./components/Dashboard";
 import { Landing } from "./components/Landing";
 import { ProgressView } from "./components/ProgressView";
@@ -85,6 +86,7 @@ export default function App() {
                   available={done.recommendations_available}
                   note={done.recommendations_note}
                 />
+                <BlindSpots items={done.blind_spots} />
               </div>
             </>
           ) : shared ? (

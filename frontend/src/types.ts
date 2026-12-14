@@ -81,7 +81,7 @@ export interface Recommendation {
   tmdb_rating?: number | null;
   match_score: number;
   reason: string;
-  source: "similar" | "discover" | "watchlist";
+  source: "similar" | "discover" | "watchlist" | "blindspot";
 }
 
 export interface ProfileSummary {
@@ -105,6 +105,7 @@ export interface AnalyzeResult {
   five_star: FilmCard[];
   comfort: FilmCard[];
   recommendations: Recommendation[];
+  blind_spots: Recommendation[];
   recommendations_available: boolean;
   recommendations_note?: string | null;
   warnings: string[];

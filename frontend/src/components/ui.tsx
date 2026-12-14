@@ -323,6 +323,7 @@ const SOURCE_TONE: Record<string, { dot: string; label: string }> = {
   similar: { dot: "bg-accent", label: "like your favourites" },
   discover: { dot: "bg-accent-green", label: "new discovery" },
   watchlist: { dot: "bg-accent-rust", label: "watchlist" },
+  blindspot: { dot: "bg-accent", label: "acclaimed & unseen" },
 };
 
 export function SourceBadge({ source }: { source: string }) {

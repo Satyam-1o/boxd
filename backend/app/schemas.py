@@ -188,7 +188,7 @@ class Recommendation(BaseModel):
     tmdb_rating: float | None = None
     match_score: float
     reason: str
-    source: Literal["similar", "discover", "watchlist"]
+    source: Literal["similar", "discover", "watchlist", "blindspot"]
 
 
 class RecommendationRefresh(BaseModel):
@@ -219,6 +219,7 @@ class AnalyzeResult(BaseModel):
     five_star: list[FilmCard] = Field(default_factory=list)
     comfort: list[FilmCard] = Field(default_factory=list)
     recommendations: list[Recommendation] = Field(default_factory=list)
+    blind_spots: list[Recommendation] = Field(default_factory=list)
     recommendations_available: bool = False
     recommendations_note: str | None = None
     warnings: list[str] = Field(default_factory=list)

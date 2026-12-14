@@ -359,3 +359,92 @@ async def _keywords_to_ids(tmdb: TmdbClient, keywords: list[str]) -> list[int]:
 
     ids = await asyncio.gather(*[lookup(k) for k in keywords])
     return [i for i in ids if i]
+
+
+async def blind_spots(
+    films: list[EnrichedFilm],
+    tmdb: TmdbClient,
+    exclude_ids: set[int] | None = None,
+    limit: int = 12,
+) -> list[Recommendation]:
+    """Acclaimed, highly-rated films in the user's top genres they haven't seen."""
+    from .tmdb import GENRES
+
+    watched = {f.tmdb.tmdb_id for f in films if f.tmdb}
+    exclude = exclude_ids or set()
+
+    raw_genres: Counter[str] = Counter()
+    for f in films:
+        if not f.tmdb:
+            continue
+        w = _film_weight(f)
+        if w <= 0:
+            continue
+        for g in f.tmdb.genre_names:
+            raw_genres[g] += w
+    top = [g for g, _ in raw_genres.most_common(3)]
+    name_to_id = {name: gid for gid, name in GENRES.items()}
+    genre_ids = [str(name_to_id[g]) for g in top if g in name_to_id]
+    if not genre_ids:
+        return []
+
+    results: list[TmdbMovie] = []
+    pages = await asyncio.gather(
+        *[
+            tmdb.discover(
+                {
+                    "with_genres": "|".join(genre_ids),
+                    "sort_by": "vote_average.desc",
+                    "vote_count.gte": 2500,
+                    "vote_average.gte": 7.0,
+                    "include_adult": "false",
+                    "page": page,
+                }
+            )
+            for page in range(1, 6)
+        ],
+        return_exceptions=True,
+    )
+    for res in pages:
+        if not isinstance(res, Exception):
+            results.extend(res)
+
+    genre_label = top[0] if top else "film"
+
+    # Bayesian average so widely-acclaimed films beat niche high-score ones.
+    prior_count, prior_mean = 10000.0, 7.0
+
+    def bayes(m: TmdbMovie) -> float:
+        v = m.vote_count or 0
+        r = m.vote_average or 0.0
+        return (v * r + prior_count * prior_mean) / (v + prior_count)
+
+    uniq: dict[int, TmdbMovie] = {}
+    for m in results:
+        if (
+            m.tmdb_id in watched
+            or m.tmdb_id in exclude
+            or not m.vote_average
+            or m.vote_count is None
+        ):
+            continue
+        uniq[m.tmdb_id] = m
+
+    ranked = sorted(uniq.values(), key=bayes, reverse=True)
+
+    out: list[Recommendation] = []
+    for m in ranked[:limit]:
+        out.append(
+            Recommendation(
+                tmdb_id=m.tmdb_id,
+                title=m.title or "Untitled",
+                year=m.year,
+                poster_url=m.poster_url,
+                overview=m.overview,
+                tmdb_rating=round(m.vote_average, 1),
+                match_score=round(min(99.0, bayes(m) * 10), 1),
+                reason=f"Acclaimed {genre_label} you haven't seen",
+                source="blindspot",
+            )
+        )
+    return out

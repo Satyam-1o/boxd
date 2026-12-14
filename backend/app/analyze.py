@@ -18,6 +18,7 @@ from .schemas import (
     WatchedFilm,
 )
 from .services.letterboxd import LetterboxdClient, username_from_input
+from .services.recommend import blind_spots as build_blind_spots
 from .services.recommend import recommend as build_recommendations
 from .services.stats import compute_stats
 from .services.tmdb import TmdbClient, TmdbDisabled
@@ -167,11 +168,15 @@ async def analyze(
         stats = compute_stats(profile, enriched, diary, watchlist, enrichment_used=bool(tmdb))
 
         recommendations = []
+        blind: list = []
         note = None
         if tmdb and enriched:
             on_progress("recommend", "Finding films you'll love", 0.92)
             try:
                 recommendations = await build_recommendations(enriched, watchlist, tmdb)
+                blind = await build_blind_spots(
+                    enriched, tmdb, {r.tmdb_id for r in recommendations}
+                )
             except Exception as exc:  # keep the dashboard even if recs fail
                 note = f"Recommendation engine error: {exc}"
         elif not tmdb:
@@ -267,6 +272,7 @@ async def analyze(
             five_star=five_star_cards,
             comfort=comfort_cards,
             recommendations=recommendations,
+            blind_spots=blind,
             recommendations_available=bool(recommendations),
             recommendations_note=note,
             warnings=warnings,
