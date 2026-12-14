@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import re
 import xml.etree.ElementTree as ET
 from datetime import date
+from urllib.parse import urlencode
 
 import cloudscraper
+import httpx
 from selectolax.lexbor import LexborHTMLParser
 
 from ..cache import Cache
@@ -29,6 +32,10 @@ _DATE_HREF_RE = re.compile(r"/for/(\d{4})/(\d{2})/(\d{2})/")
 
 class LetterboxdError(Exception):
     """Base error for scraping problems."""
+
+
+class LetterboxdBlocked(LetterboxdError):
+    """Cloudflare challenged/blocked the request after all retries."""
 
 
 class ProfileNotFound(LetterboxdError):
@@ -338,68 +345,195 @@ def _is_private(html: str) -> bool:
     return "this profile is private" in low or "profile is private" in low
 
 
+# Cloudflare serves these instead of the page when it challenges a request.
+_CHALLENGE_MARKERS = (
+    "just a moment",
+    "challenge-platform",
+    "cf-challenge",
+    "attention required",
+    "checking your browser",
+    "enable javascript and cookies to continue",
+)
+
+
+def is_challenge_page(text: str | None) -> bool:
+    """True when a response is a Cloudflare challenge rather than real HTML."""
+    if not text:
+        return False
+    head = text[:4000].lower()
+    return any(marker in head for marker in _CHALLENGE_MARKERS)
+
+
+def relay_target(relay_url: str, key: str, target: str) -> str:
+    """Build ``relay?key=…&url=<encoded target>`` for the Cloudflare Worker."""
+    params = {"key": key, "url": target}
+    joiner = "&" if "?" in relay_url else "?"
+    return f"{relay_url}{joiner}{urlencode(params)}"
+
+
 # --------------------------------------------------------------------------
 # Client
 # --------------------------------------------------------------------------
 class LetterboxdClient:
-    def __init__(self, cache: Cache, settings: Settings) -> None:
+    def __init__(
+        self,
+        cache: Cache,
+        settings: Settings,
+        warnings: list[str] | None = None,
+    ) -> None:
         self.cache = cache
         self.settings = settings
+        self.warnings: list[str] = warnings if warnings is not None else []
+        self._relay_url = (settings.scraper_relay_url or "").strip() or None
+        self._relay_key = settings.scraper_relay_key or ""
+        self._relay_attempts = max(1, settings.scraper_relay_attempts)
+        self._relay_interval = max(0.0, settings.scraper_relay_interval)
+        self._relay_next_at = 0.0
+        self._relay_fail_streak = 0
         self._sem = asyncio.Semaphore(max(1, settings.letterboxd_concurrency))
-        # cloudscraper solves Cloudflare's JS challenge — AWS/datacenter IPs get
-        # a "Just a moment..." 403 that plain HTTP clients (even with browser
-        # TLS fingerprints) cannot pass.
-        self._scraper = cloudscraper.create_scraper(
-            browser={
-                "browser": "chrome",
-                "platform": "linux",
-                "desktop": True,
-                "mobile": False,
-            }
-        )
         self._page_cache_ttl = settings.cache_ttl_hours * 3600
 
-    async def aclose(self) -> None:
-        self._scraper.close()
+        if self._relay_url:
+            # Requests go through a Cloudflare Worker, which fetches from
+            # Cloudflare's network and passes most challenges; retries absorb
+            # the rest. No local challenge-solving client needed.
+            self._scraper = None
+            self._relay = httpx.AsyncClient(
+                timeout=settings.letterboxd_timeout, follow_redirects=True
+            )
+            self._relay_sem: asyncio.Semaphore | None = asyncio.Semaphore(
+                max(1, settings.scraper_relay_concurrency)
+            )
+        else:
+            self._relay = None
+            self._relay_sem = None
+            # cloudscraper solves Cloudflare's JS challenge — AWS/datacenter IPs
+            # get a "Just a moment..." 403 that plain HTTP clients (even with
+            # browser TLS fingerprints) cannot pass.
+            self._scraper = cloudscraper.create_scraper(
+                browser={
+                    "browser": "chrome",
+                    "platform": "linux",
+                    "desktop": True,
+                    "mobile": False,
+                }
+            )
 
-    async def _get_text(self, url: str) -> str | None:
+    async def aclose(self) -> None:
+        if self._scraper is not None:
+            self._scraper.close()
+        if self._relay is not None:
+            await self._relay.aclose()
+
+    async def _fetch_once(self, url: str) -> tuple[int, str]:
+        if self._relay is not None:
+            target = relay_target(self._relay_url, self._relay_key, f"{BASE}{url}")
+            assert self._relay_sem is not None
+            async with self._relay_sem:
+                loop = asyncio.get_running_loop()
+                wait = self._relay_next_at - loop.time()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                self._relay_next_at = loop.time() + self._relay_interval
+                resp = await self._relay.get(target)
+            return resp.status_code, resp.text
+
+        assert self._scraper is not None
+        async with self._sem:
+            resp = await asyncio.to_thread(
+                self._scraper.get,
+                f"{BASE}{url}",
+                timeout=self.settings.letterboxd_timeout,
+            )
+        return resp.status_code, resp.text
+
+    async def _backoff(self, attempt: int) -> None:
+        if self._relay is not None:
+            # Rapid retries get the Worker's egress challenged even harder, so
+            # back off progressively and pause when we see a streak of blocks.
+            self._relay_fail_streak += 1
+            delay = min(6.0, 0.8 * (1.5 ** min(attempt, 8)))
+            if self._relay_fail_streak >= 4:
+                delay += min(20.0, 4.0 * (self._relay_fail_streak - 3))
+            delay += random.uniform(0.0, 0.3)
+        else:
+            delay = 1.5 * (attempt + 1)
+        await asyncio.sleep(delay)
+
+    async def _get_text(self, url: str, attempts: int | None = None) -> str | None:
         key = f"lb:{url}"
         cached = self.cache.get(key)
         if cached is not None:
             return cached
+
+        limit = attempts or (
+            self._relay_attempts if self._relay is not None else 3
+        )
         last_exc: LetterboxdError | None = None
-        for attempt in range(3):
-            async with self._sem:
-                try:
-                    resp = await asyncio.to_thread(
-                        self._scraper.get,
-                        f"{BASE}{url}",
-                        timeout=self.settings.letterboxd_timeout,
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    last_exc = LetterboxdError(f"request failed for {url}: {exc}")
-                    resp = None
-            if resp is None:
-                await asyncio.sleep(1.5 * (attempt + 1))
+        for attempt in range(max(1, limit)):
+            try:
+                status, text = await self._fetch_once(url)
+            except Exception as exc:  # noqa: BLE001
+                last_exc = LetterboxdError(f"request failed for {url}: {exc}")
+                await self._backoff(attempt)
                 continue
-            if resp.status_code == 404:
+            if status == 404:
                 return None
-            if resp.status_code in (403, 429, 503):
-                last_exc = LetterboxdError(
-                    f"letterboxd.com returned HTTP {resp.status_code} for {url}"
+            if status == 200:
+                if self._relay is not None and is_challenge_page(text):
+                    last_exc = LetterboxdBlocked(
+                        f"letterboxd.com served a bot challenge (HTTP 403) for {url}"
+                    )
+                    await self._backoff(attempt)
+                    continue
+                self.cache.set(key, text, ttl=self._page_cache_ttl)
+                self._relay_fail_streak = 0
+                return text
+            if status in (403, 429, 503):
+                last_exc = LetterboxdBlocked(
+                    f"letterboxd.com returned HTTP {status} for {url}"
                 )
-                await asyncio.sleep(1.5 * (attempt + 1))
+                await self._backoff(attempt)
                 continue
-            if resp.status_code != 200:
-                raise LetterboxdError(
-                    f"letterboxd.com returned HTTP {resp.status_code} for {url}"
-                )
-            text = resp.text
-            self.cache.set(key, text, ttl=self._page_cache_ttl)
-            return text
+            raise LetterboxdError(f"letterboxd.com returned HTTP {status} for {url}")
         if last_exc:
             raise last_exc
         return None
+
+    async def _get_pages(
+        self, urls: list[str], label: str, *, strict: bool = False
+    ) -> list[str | None]:
+        """Fetch pages (paced), tolerating the occasional blocked page."""
+        if strict:
+            # Fail fast: don't burn time on later pages when one is blocked.
+            pages: list[str | None] = []
+            for url in urls:
+                try:
+                    pages.append(await self._get_text(url))
+                except LetterboxdBlocked as exc:
+                    raise LetterboxdBlocked(
+                        f"Letterboxd's bot protection blocked a {label} page "
+                        f"after retrying ({url})."
+                    ) from exc
+            return pages
+
+        results = await asyncio.gather(
+            *[self._get_text(url) for url in urls], return_exceptions=True
+        )
+        pages = []
+        failed = 0
+        for result in results:
+            if isinstance(result, BaseException):
+                failed += 1
+                pages.append(None)
+            else:
+                pages.append(result)
+        if failed:
+            self.warnings.append(
+                f"Letterboxd's bot protection blocked {failed} {label} page(s); "
+                "stats use the pages we could read."
+            )
+        return pages
 
     async def _fallback_profile(self, username: str) -> ProfileHeader:
         """Build a header from RSS when the profile root is blocked."""
@@ -417,7 +551,10 @@ class LetterboxdClient:
     # -- profile ---------------------------------------------------------
     async def get_profile(self, username: str) -> ProfileHeader:
         try:
-            html = await self._get_text(f"/{username}/")
+            html = await self._get_text(
+                f"/{username}/",
+                attempts=3 if self._relay is not None else None,
+            )
         except LetterboxdError:
             return await self._fallback_profile(username)
         if html is None or "Not Found" in html[:2000] and "profile" not in html.lower():
@@ -430,6 +567,9 @@ class LetterboxdClient:
                 f"'{username}' has a private profile. Only public profiles can be analyzed."
             )
         profile = parse_profile(html)
+        if not profile.display_name and profile.films is None and not profile.favorite_films:
+            # Sometimes the relay returns an interstitial that isn't a real page.
+            return await self._fallback_profile(username)
         profile.username = username
         return profile
 
@@ -446,8 +586,10 @@ class LetterboxdClient:
             on_page(1, pages)
         if pages <= 1:
             return films
-        results = await asyncio.gather(
-            *[self._get_text(f"/{username}/films/page/{n}/") for n in range(2, pages + 1)]
+        results = await self._get_pages(
+            [f"/{username}/films/page/{n}/" for n in range(2, pages + 1)],
+            "films",
+            strict=True,
         )
         for idx, html in enumerate(results, start=2):
             if html:
@@ -466,7 +608,11 @@ class LetterboxdClient:
 
     # -- watchlist -------------------------------------------------------
     async def get_watchlist(self, username: str) -> list[WatchlistFilm]:
-        first = await self._get_text(f"/{username}/watchlist/")
+        try:
+            first = await self._get_text(f"/{username}/watchlist/")
+        except LetterboxdError:
+            self.warnings.append("Couldn't read your watchlist — skipping it.")
+            return []
         if first is None:
             return []
         items = parse_watchlist_page(first)
@@ -474,11 +620,12 @@ class LetterboxdClient:
         total_pages = _max_page(doc, re.compile(r"/watchlist/page/(\d+)/"))
         pages = min(total_pages, self.settings.max_pages)
         if pages > 1:
-            results = await asyncio.gather(
-                *[
-                    self._get_text(f"/{username}/watchlist/page/{n}/")
+            results = await self._get_pages(
+                [
+                    f"/{username}/watchlist/page/{n}/"
                     for n in range(2, pages + 1)
-                ]
+                ],
+                "watchlist",
             )
             for html in results:
                 if html:
@@ -494,7 +641,11 @@ class LetterboxdClient:
 
     # -- diary -----------------------------------------------------------
     async def get_diary(self, username: str) -> list[DiaryEntry]:
-        first = await self._get_text(f"/{username}/diary/")
+        try:
+            first = await self._get_text(f"/{username}/diary/")
+        except LetterboxdError:
+            self.warnings.append("Couldn't read your diary — skipping it.")
+            return []
         if first is None:
             return []
         entries = parse_diary_page(first)
@@ -502,11 +653,9 @@ class LetterboxdClient:
         total_pages = _max_page(doc, re.compile(r"/diary/films/page/(\d+)/"))
         pages = min(total_pages, self.settings.diary_max_pages)
         if pages > 1:
-            results = await asyncio.gather(
-                *[
-                    self._get_text(f"/{username}/diary/films/page/{n}/")
-                    for n in range(2, pages + 1)
-                ]
+            results = await self._get_pages(
+                [f"/{username}/diary/films/page/{n}/" for n in range(2, pages + 1)],
+                "diary",
             )
             for html in results:
                 if html:
@@ -516,7 +665,13 @@ class LetterboxdClient:
     # -- rss -------------------------------------------------------------
     async def get_rss(self, username: str) -> tuple[list[dict], dict[str, int]]:
         """Return (entries, slug -> tmdb_id) from the official RSS feed."""
-        text = await self._get_text(f"/{username}/rss/")
+        try:
+            text = await self._get_text(
+                f"/{username}/rss/",
+                attempts=3 if self._relay is not None else None,
+            )
+        except LetterboxdError:
+            return [], {}
         if not text:
             return [], {}
         try:

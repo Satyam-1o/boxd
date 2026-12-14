@@ -32,6 +32,19 @@ class Settings(BaseSettings):
     max_pages: int = 200
     diary_max_pages: int = 60
 
+    # --- Letterboxd relay (Cloudflare Worker) ------------------------------
+    # Cloudflare challenges datacenter IPs (AWS) with a JS/managed challenge,
+    # so scraping directly fails there. When these are set, page requests go
+    # through a relay that fetches from Cloudflare's own network, which passes
+    # most of the time. Retries absorb the rest.
+    scraper_relay_url: str | None = None
+    scraper_relay_key: str | None = None
+    scraper_relay_attempts: int = 15
+    scraper_relay_concurrency: int = 1
+    # Minimum spacing between relay requests. Cloudflare's worker egress gets
+    # challenged for minutes if hammered, so pace requests and back off.
+    scraper_relay_interval: float = 1.0
+
     # --- TMDB enrichment ---------------------------------------------------
     # How many watched films to resolve/enrich with TMDB metadata.
     # 0 = enrich every film (slower, but posters/stats cover the full library).

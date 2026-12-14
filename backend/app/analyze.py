@@ -22,7 +22,12 @@ from .schemas import (
     WatchedFilm,
 )
 from .services.export import ExportedLibrary
-from .services.letterboxd import LetterboxdClient, LetterboxdError, username_from_input
+from .services.letterboxd import (
+    LetterboxdBlocked,
+    LetterboxdClient,
+    LetterboxdError,
+    username_from_input,
+)
 from .services.recommend import blind_spots as build_blind_spots
 from .services.recommend import recommend as build_recommendations
 from .services.stats import compute_stats
@@ -312,7 +317,7 @@ async def analyze(
     warnings: list[str] = []
     username = username_from_input(profile_input)
 
-    lb = LetterboxdClient(cache, settings)
+    lb = LetterboxdClient(cache, settings, warnings)
     tmdb = _tmdb_client(cache, settings, warnings)
 
     try:
@@ -331,6 +336,8 @@ async def analyze(
 
             on_progress("rss", "Reading recent activity", 0.36)
             _, rss_hint = await lb.get_rss(username)
+        except LetterboxdBlocked as exc:
+            raise LetterboxdError(_BLOCKED_HINT) from exc
         except LetterboxdError as exc:
             if "403" in str(exc):
                 raise LetterboxdError(_BLOCKED_HINT) from exc

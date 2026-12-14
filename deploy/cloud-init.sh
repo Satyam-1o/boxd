@@ -8,7 +8,9 @@ export DEBIAN_FRONTEND=noninteractive
 REPO="https://github.com/Satyam-1o/boxd.git"
 APP_DIR="/opt/boxd"
 DOMAIN="boxd.satyyam.me"
-SSM_PARAM="/boxd/tmdb_api_key"
+SSM_PARAM_TMDB="/boxd/tmdb_api_key"
+SSM_PARAM_RELAY_URL="/boxd/scraper_relay_url"
+SSM_PARAM_RELAY_KEY="/boxd/scraper_relay_key"
 REGION="us-east-1"
 
 apt-get update -y
@@ -39,13 +41,18 @@ else
   cd "$APP_DIR"
 fi
 
-TMDB_KEY=$(aws ssm get-parameter --name "$SSM_PARAM" --with-decryption --region "$REGION" --query Parameter.Value --output text)
+TMDB_KEY=$(aws ssm get-parameter --name "$SSM_PARAM_TMDB" --with-decryption --region "$REGION" --query Parameter.Value --output text)
+RELAY_URL=$(aws ssm get-parameter --name "$SSM_PARAM_RELAY_URL" --region "$REGION" --query Parameter.Value --output text 2>/dev/null || true)
+RELAY_KEY=$(aws ssm get-parameter --name "$SSM_PARAM_RELAY_KEY" --with-decryption --region "$REGION" --query Parameter.Value --output text 2>/dev/null || true)
 
 cat > .env <<EOF
 TMDB_API_KEY=$TMDB_KEY
 PUBLIC_APP_URL=https://$DOMAIN
 DOMAIN=$DOMAIN
 CORS_ORIGINS=["https://$DOMAIN","http://localhost:5173"]
+SCRAPER_RELAY_URL=$RELAY_URL
+SCRAPER_RELAY_KEY=$RELAY_KEY
+SCRAPER_RELAY_INTERVAL=1.0
 EOF
 
 docker compose up -d --build

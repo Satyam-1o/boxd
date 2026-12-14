@@ -8,7 +8,7 @@ Provisioned in **us-east-1**:
 | Elastic IP | `54.204.51.25` |
 | Security group | `boxd-sg` (inbound 22 / 80 / 443) |
 | IAM role | `boxd-ec2` (reads `ssm:GetParameter` for the TMDB key) |
-| SSM parameter | `/boxd/tmdb_api_key` (SecureString) |
+| SSM parameters | `/boxd/tmdb_api_key` (SecureString), `/boxd/scraper_relay_url` (String), `/boxd/scraper_relay_key` (SecureString) |
 | Key pair | `boxd-deploy` — private key at repo root `.deploy-key.pem` (git-ignored) |
 
 The app runs via `docker compose` in `/opt/boxd`; the frontend is served by the
@@ -48,6 +48,31 @@ cd /opt/boxd
 sudo docker compose logs -f app
 sudo docker compose logs -f caddy
 ```
+
+## Username scraping relay (optional, best-effort)
+
+Cloudflare challenges requests from the EC2 IP, so username-only scraping goes
+through a Cloudflare Worker at `boxd-relay.satyam312004.workers.dev`. The Worker
+fetches Letterboxd from Cloudflare's network; it passes intermittently, so the
+scraper paces requests (`SCRAPER_RELAY_INTERVAL`), retries blocked pages, and
+falls back to the data-export upload when the relay gives out.
+
+Configure it via SSM (the EC2 role can read `/boxd/*`):
+
+```bash
+aws ssm put-parameter --name /boxd/scraper_relay_url --type String \
+  --value https://boxd-relay.satyam312004.workers.dev --overwrite
+aws ssm put-parameter --name /boxd/scraper_relay_key --type SecureString \
+  --value <worker-key> --overwrite
+```
+
+Then update `/opt/boxd/.env` (or re-run the bootstrap) and restart:
+
+```bash
+cd /opt/boxd && sudo docker compose up -d
+```
+
+Export upload remains the guaranteed, full-library path.
 
 ## Notes
 
