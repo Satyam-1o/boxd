@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     # --- Letterboxd scraping ----------------------------------------------
     # Concurrent in-flight requests to letterboxd.com. Keep this modest and
     # respectful; results are cached on disk so repeat runs are cheap.
-    letterboxd_concurrency: int = 4
+    letterboxd_concurrency: int = 2
     letterboxd_timeout: float = 30.0
     # Max list pages to walk per section (72 items/page for /films/).
     # Defaults are high so *every* logged film is captured.

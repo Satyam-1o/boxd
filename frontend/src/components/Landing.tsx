@@ -36,7 +36,10 @@ const FEATURES = [
 ];
 
 const STEPS = [
-  ["paste", "drop in any public Letterboxd profile URL or username."],
+  [
+    "input",
+    "paste a public profile — or upload your letterboxd data export, which always works.",
+  ],
   ["analyze", "we read your whole library and enrich it with tmdb metadata."],
   ["explore", "browse your stats, share your wrapped, and find your next film."],
 ];
