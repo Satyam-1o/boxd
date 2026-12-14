@@ -71,6 +71,7 @@ npm run dev        # http://localhost:5173 (proxies /api -> :8010)
 | `ENRICH_CAP` | `0` | films to enrich with TMDB metadata (`0` = every film) |
 | `DETAIL_CAP` | `300` | films to fetch full credits+keywords for |
 | `CACHE_TTL_HOURS` | `12` | how long scraped pages stay cached |
+| `PUBLIC_APP_URL` | `http://localhost:5173` | frontend origin for share redirects / OG tags |
 
 ## UI
 
@@ -84,7 +85,9 @@ Recommendations can be refreshed for a new set. Sections fade in, posters
 shimmer while loading, and the analysis screen previews the layout with skeletons.
 A **share wrapped** button opens a generated summary card you can download as a
 PNG, copy a **shareable link** (the card data is encoded in the URL, so it needs
-no backend), or copy a caption from.
+no backend), or copy a caption from. Share links point at `GET /w?w=…`, which
+serves crawler-friendly Open Graph tags plus a server-rendered preview image
+(`GET /api/og/wrapped.png?w=…`, drawn with Pillow), then redirects into the app.
 
 ## Tests
 

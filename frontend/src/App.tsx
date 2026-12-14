@@ -10,7 +10,10 @@ import { readWrappedFromLocation, type WrappedView } from "./share";
 import { Logo } from "./components/Logo";
 
 function clearHash() {
-  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  const url = new URL(window.location.href);
+  url.hash = "";
+  url.searchParams.delete("w");
+  window.history.replaceState(null, "", url.pathname + url.search);
 }
 
 export default function App() {

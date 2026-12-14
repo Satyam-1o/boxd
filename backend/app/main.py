@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from html import escape as html_escape
+from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import HTMLResponse, Response
 
 from .cache import get_cache
 from .config import get_settings
 from .jobs import STAGE_LABELS, JobManager, spawn
+from .og import decode_wrapped, render_wrapped_og
 from .schemas import AnalyzeRequest, JobStatus, RecommendationRefresh
 
 settings = get_settings()
@@ -90,3 +94,46 @@ async def refresh_recommendations(
             status_code=409, detail="Recommendations aren't available for this analysis."
         )
     return RecommendationRefresh(recommendations=recs)
+
+
+@app.get("/api/og/wrapped.png")
+async def og_wrapped(w: str = "") -> Response:
+    png = await render_wrapped_og(w)
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/w", response_class=HTMLResponse)
+async def share_page(request: Request, w: str = "") -> HTMLResponse:
+    """Crawler-friendly share page: OG tags + a redirect into the app."""
+    base = (settings.public_app_url or str(request.base_url)).rstrip("/")
+    code = quote(w)
+    og_url = f"{base}/api/og/wrapped.png?w={code}"
+    app_url = f"{base}/?w={code}"
+    view = decode_wrapped(w)
+    name = (view or {}).get("n")
+    title = html_escape(f"{name}'s boxd wrapped" if name else "boxd wrapped")
+    desc = "letterboxd stats and film recommendations, wrapped into one card."
+    html = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>{title}</title>
+<meta property="og:type" content="website" />
+<meta property="og:title" content="{title}" />
+<meta property="og:description" content="{desc}" />
+<meta property="og:image" content="{og_url}" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="{og_url}" />
+<meta http-equiv="refresh" content="0; url={app_url}" />
+</head>
+<body>
+<p>Opening your wrapped… <a href="{app_url}">continue</a></p>
+</body>
+</html>"""
+    return HTMLResponse(html)

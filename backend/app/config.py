@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     tmdb_cache_ttl_hours: int = 24 * 30  # movie metadata rarely changes
 
     # --- HTTP --------------------------------------------------------------
+    # Public origin of the frontend, used for share-link redirects and OG tags.
+    public_app_url: str = "http://localhost:5173"
+
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

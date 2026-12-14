@@ -108,11 +108,18 @@ export function decodeWrapped(code: string): WrappedView | null {
 
 export function readWrappedFromLocation(): WrappedView | null {
   if (typeof window === "undefined") return null;
+  const q = new URLSearchParams(window.location.search).get("w");
+  if (q) {
+    const v = decodeWrapped(q);
+    if (v) return v;
+  }
   const match = window.location.hash.match(/wrapped=([^&]+)/);
   return match ? decodeWrapped(match[1]) : null;
 }
 
 export function wrappedLink(view: WrappedView): string {
-  const base = `${window.location.origin}${window.location.pathname}`;
-  return `${base}#wrapped=${encodeWrapped(view)}`;
+  // Points at the backend OG page, which serves link-preview tags and then
+  // redirects into the app.
+  const base = window.location.origin;
+  return `${base}/w?w=${encodeWrapped(view)}`;
 }

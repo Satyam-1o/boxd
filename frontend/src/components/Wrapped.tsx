@@ -172,7 +172,6 @@ function WrappedModal({ result, onClose }: { result: AnalyzeResult; onClose: () 
     const link = wrappedLink(view);
     try {
       await navigator.clipboard.writeText(link);
-      window.history.replaceState(null, "", link);
       setMsg("shareable link copied");
     } catch {
       setMsg("couldn't copy link — long-press to copy the URL");
