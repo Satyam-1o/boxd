@@ -14,3 +14,4 @@ frontend/.env
 
 # Deployment / compose
 .env
+.deploy-key.pem
