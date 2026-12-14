@@ -11,3 +11,6 @@ backend/cache.sqlite3-*
 node_modules/
 frontend/dist/
 frontend/.env
+
+# Deployment / compose
+.env

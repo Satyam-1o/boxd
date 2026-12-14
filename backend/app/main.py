@@ -9,7 +9,8 @@ from urllib.parse import quote
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from .cache import get_cache
 from .config import get_settings
@@ -137,3 +138,24 @@ async def share_page(request: Request, w: str = "") -> HTMLResponse:
 </body>
 </html>"""
     return HTMLResponse(html)
+
+
+# --- static frontend (production build) --------------------------------
+# Mounted last so it never shadows the API or /w. Keeps everything on one
+# origin, which is what makes share-link OG previews work.
+_static = settings.resolved_static_dir
+if _static is not None:
+    _assets = _static / "assets"
+    if _assets.exists():
+        app.mount("/assets", StaticFiles(directory=_assets), name="assets")
+
+    @app.get("/favicon.svg", include_in_schema=False)
+    async def _favicon() -> FileResponse:
+        return FileResponse(_static / "favicon.svg")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def _spa(full_path: str) -> FileResponse:
+        candidate = _static / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(_static / "index.html")

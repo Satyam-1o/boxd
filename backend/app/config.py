@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     # Public origin of the frontend, used for share-link redirects and OG tags.
     public_app_url: str = "http://localhost:5173"
 
+    # Directory of the built frontend to serve in production. If unset, the
+    # backend looks for ./static (Docker) then ../frontend/dist (local build).
+    static_dir: str | None = None
+
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -57,6 +61,18 @@ class Settings(BaseSettings):
     @property
     def tmdb_enabled(self) -> bool:
         return bool(self.tmdb_api_key)
+
+    @property
+    def resolved_static_dir(self) -> Path | None:
+        candidates: list[Path] = []
+        if self.static_dir:
+            candidates.append(Path(self.static_dir))
+        candidates.append(BASE_DIR / "static")  # Docker image location
+        candidates.append(BASE_DIR.parent / "frontend" / "dist")  # local build
+        for candidate in candidates:
+            if candidate.exists() and (candidate / "index.html").exists():
+                return candidate
+        return None
 
 
 @lru_cache

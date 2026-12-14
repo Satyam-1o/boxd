@@ -52,6 +52,28 @@ npm install
 npm run dev        # http://localhost:5173 (proxies /api -> :8010)
 ```
 
+## Deploy (AWS EC2 + Docker + Caddy)
+
+The backend serves the built frontend too, so everything runs on one origin —
+which keeps `/api` and `/w` (share-link OG previews) working.
+
+1. Launch an EC2 instance (Ubuntu 24.04, e.g. `t4g.small`), open ports 22/80/443,
+   and attach an Elastic IP.
+2. Point your domain's A record at that IP.
+3. Install Docker + the compose plugin, then:
+   ```bash
+   git clone <your-repo> && cd boxd
+   cp .env.example .env        # set TMDB_API_KEY, DOMAIN, PUBLIC_APP_URL
+   docker compose up -d --build
+   ```
+4. Caddy provisions a Let's Encrypt certificate automatically; the app is live at
+   `https://<DOMAIN>`.
+
+Notes:
+- The `cache` named volume (`/data/cache.sqlite3`) persists the scrape/TMDB cache.
+- `docker compose logs -f app` for logs; `restart: unless-stopped` keeps it up.
+- The image is multi-stage: Node builds the frontend, the Python runtime serves it.
+
 ## API
 
 | Method | Path | Description |
