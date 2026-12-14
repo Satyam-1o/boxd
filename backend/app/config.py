@@ -39,11 +39,13 @@ class Settings(BaseSettings):
     # most of the time. Retries absorb the rest.
     scraper_relay_url: str | None = None
     scraper_relay_key: str | None = None
-    scraper_relay_attempts: int = 15
+    # Fail fast when the relay is in a bad state: retries rarely turn a hard
+    # challenge into a pass, and a 4-minute wait before the export hint is bad.
+    scraper_relay_attempts: int = 6
     scraper_relay_concurrency: int = 1
     # Minimum spacing between relay requests. Cloudflare's worker egress gets
     # challenged for minutes if hammered, so pace requests and back off.
-    scraper_relay_interval: float = 1.0
+    scraper_relay_interval: float = 1.2
 
     # --- TMDB enrichment ---------------------------------------------------
     # How many watched films to resolve/enrich with TMDB metadata.

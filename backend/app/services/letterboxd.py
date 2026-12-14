@@ -452,9 +452,9 @@ class LetterboxdClient:
             # Rapid retries get the Worker's egress challenged even harder, so
             # back off progressively and pause when we see a streak of blocks.
             self._relay_fail_streak += 1
-            delay = min(6.0, 0.8 * (1.5 ** min(attempt, 8)))
+            delay = min(4.0, 0.8 * (1.5 ** min(attempt, 8)))
             if self._relay_fail_streak >= 4:
-                delay += min(20.0, 4.0 * (self._relay_fail_streak - 3))
+                delay += min(10.0, 3.0 * (self._relay_fail_streak - 3))
             delay += random.uniform(0.0, 0.3)
         else:
             delay = 1.5 * (attempt + 1)

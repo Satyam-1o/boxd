@@ -21,10 +21,11 @@ server's IP.
      `likes/films.csv`, `profile.csv`
 2. **Enrich** with TMDB (genres, directors, cast, keywords, runtime).
    `letterboxd.com` sits behind Cloudflare, which challenges datacenter IPs
-   (e.g. AWS) with a JS step. The scraper uses `cloudscraper` to pass it and,
-   if the profile root page is still challenged, degrades the header (name from
-   RSS, counts derived from the lists). When it is blocked outright, the app
-   points you at the export upload.
+   (e.g. AWS) with a JS step. Scraping therefore goes through an optional
+   Cloudflare Worker relay (`SCRAPER_RELAY_URL`); it passes intermittently, so
+   requests are paced, retried, and cached. If the relay is blocked, the app
+   says so and points you at the export upload. Username scraping is
+   best-effort — the data-export upload is the guaranteed full-library path.
 3. **Stats** — totals, rating distribution, watch activity, decades, genres,
    directors/actors, languages/countries/themes, plus fun facts (deep cuts,
    contrarian ratings, comfort films).
