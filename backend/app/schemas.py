@@ -222,6 +222,7 @@ class AnalyzeResult(BaseModel):
     blind_spots: list[Recommendation] = Field(default_factory=list)
     recommendations_available: bool = False
     recommendations_note: str | None = None
+    favorites_source: Literal["profile", "inferred"] = "inferred"
     warnings: list[str] = Field(default_factory=list)
 
 

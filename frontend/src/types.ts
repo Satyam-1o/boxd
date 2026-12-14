@@ -108,6 +108,7 @@ export interface AnalyzeResult {
   blind_spots: Recommendation[];
   recommendations_available: boolean;
   recommendations_note?: string | null;
+  favorites_source?: "profile" | "inferred";
   warnings: string[];
 }
 

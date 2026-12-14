@@ -1,4 +1,4 @@
-import type { JobStatus, Recommendation } from "./types";
+import type { FilmCard, JobStatus, Recommendation } from "./types";
 
 // Same-origin by default (Vite proxies /api to the backend in dev).
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -39,6 +39,17 @@ export async function startExportAnalyze(file: File): Promise<JobStatus> {
 export async function getJob(jobId: string): Promise<JobStatus> {
   const res = await fetch(`${API_BASE}/api/analyze/${jobId}`);
   return json<JobStatus>(res);
+}
+
+export async function searchJobFilms(
+  jobId: string,
+  query: string,
+): Promise<FilmCard[]> {
+  const params = new URLSearchParams({ q: query, limit: "60" });
+  const res = await fetch(
+    `${API_BASE}/api/analyze/${jobId}/films?${params.toString()}`,
+  );
+  return json<FilmCard[]>(res);
 }
 
 export async function refreshRecommendations(

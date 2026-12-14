@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toPng } from "html-to-image";
-import type { AnalyzeResult } from "../types";
+import type { AnalyzeResult, FilmCard } from "../types";
 import { buildWrappedView, wrappedLink, type WrappedView } from "../share";
 
 function fmt(v: number | null | undefined): string {
@@ -100,7 +100,13 @@ function WrappedCard({
   );
 }
 
-export function ShareWrapped({ result }: { result: AnalyzeResult }) {
+export function ShareWrapped({
+  result,
+  favorites,
+}: {
+  result: AnalyzeResult;
+  favorites?: FilmCard[];
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -111,13 +117,27 @@ export function ShareWrapped({ result }: { result: AnalyzeResult }) {
       >
         share wrapped ↗
       </button>
-      {open && <WrappedModal result={result} onClose={() => setOpen(false)} />}
+      {open && (
+        <WrappedModal
+          result={result}
+          favorites={favorites}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
 
-function WrappedModal({ result, onClose }: { result: AnalyzeResult; onClose: () => void }) {
-  const view = buildWrappedView(result);
+function WrappedModal({
+  result,
+  favorites,
+  onClose,
+}: {
+  result: AnalyzeResult;
+  favorites?: FilmCard[];
+  onClose: () => void;
+}) {
+  const view = buildWrappedView(result, favorites);
   const cardRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);

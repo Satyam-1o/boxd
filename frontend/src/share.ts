@@ -1,4 +1,4 @@
-import type { AnalyzeResult } from "./types";
+import type { AnalyzeResult, FilmCard } from "./types";
 
 /** Everything the Wrapped card needs, decoupled from the full analysis. */
 export interface WrappedView {
@@ -18,8 +18,11 @@ export interface WrappedView {
   posters: { url?: string | null; title: string }[];
 }
 
-export function buildWrappedView(result: AnalyzeResult): WrappedView {
-  const { profile, stats, favorite_films } = result;
+export function buildWrappedView(
+  result: AnalyzeResult,
+  favorites: FilmCard[] = result.favorite_films,
+): WrappedView {
+  const { profile, stats } = result;
   const year = new Date().getFullYear();
   const thisYear =
     stats.watches_by_year.find((y) => y.label === String(year))?.count ??
@@ -39,7 +42,7 @@ export function buildWrappedView(result: AnalyzeResult): WrappedView {
     topActor: stats.top_actors[0]?.label,
     year,
     thisYear,
-    posters: favorite_films.slice(0, 4).map((f) => ({ url: f.poster_url, title: f.title })),
+    posters: favorites.slice(0, 4).map((f) => ({ url: f.poster_url, title: f.title })),
   };
 }
 

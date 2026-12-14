@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CountBars, RatingHistogram } from "./Charts";
 import { Heatmap } from "./Heatmap";
+import { FavoritePicker } from "./FavoritePicker";
 import { FavoriteFilms, ProfileHeader } from "./ProfileHero";
 import {
   BarList,
@@ -12,7 +13,7 @@ import {
   Section,
   StatLine,
 } from "./ui";
-import type { AnalyzeResult, CountItem } from "../types";
+import type { AnalyzeResult, CountItem, FilmCard } from "../types";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString());
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -27,9 +28,60 @@ function maxBy(items: CountItem[]): CountItem | null {
   return items.reduce((a, b) => (b.count > a.count ? b : a));
 }
 
-export function Dashboard({ result }: { result: AnalyzeResult }) {
+export function Dashboard({
+  result,
+  jobId,
+}: {
+  result: AnalyzeResult;
+  jobId?: string;
+}) {
   const { profile, stats } = result;
   const empty = (msg: string) => <p className="text-sm text-fg-faint">{msg}</p>;
+
+  // Pinned favourites chosen by the user (kept locally; exports don't carry them).
+  const storageKey = `boxd:favs:${profile.username || "you"}`;
+  const [customFavorites, setCustomFavorites] = useState<FilmCard[] | null>(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (
+        Array.isArray(parsed) &&
+        parsed.length > 0 &&
+        parsed.every((f) => f && typeof f.slug === "string" && typeof f.title === "string")
+      ) {
+        return parsed.slice(0, 4) as FilmCard[];
+      }
+    } catch {
+      /* ignore corrupt storage */
+    }
+    return null;
+  });
+  const [picking, setPicking] = useState(false);
+  const favorites = customFavorites ?? result.favorite_films;
+  const favoritesSource: "profile" | "inferred" | "custom" = customFavorites
+    ? "custom"
+    : (result.favorites_source ?? "inferred");
+
+  const saveFavorites = (films: FilmCard[]) => {
+    setCustomFavorites(films);
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(films));
+    } catch {
+      /* storage full or blocked — keep in memory */
+    }
+    setPicking(false);
+  };
+
+  const resetFavorites = () => {
+    setCustomFavorites(null);
+    try {
+      window.localStorage.removeItem(storageKey);
+    } catch {
+      /* ignore */
+    }
+    setPicking(false);
+  };
 
   const today = new Date();
   const recentlyWatched = [...result.diary]
@@ -57,7 +109,7 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
 
   return (
     <div className="mx-auto max-w-6xl px-6">
-      <ProfileHeader result={result} />
+      <ProfileHeader result={result} favorites={favorites} />
 
       {result.warnings.map((w, i) => (
         <p
@@ -77,7 +129,11 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
             </Section>
           )}
 
-          <FavoriteFilms films={result.favorite_films} />
+          <FavoriteFilms
+            films={favorites}
+            source={favoritesSource}
+            onEdit={jobId ? () => setPicking(true) : undefined}
+          />
 
           {recentlyWatched.length > 0 && (
             <Section
@@ -267,6 +323,16 @@ export function Dashboard({ result }: { result: AnalyzeResult }) {
           </Reveal>
         </aside>
       </div>
+
+      {picking && jobId && (
+        <FavoritePicker
+          jobId={jobId}
+          initial={favorites}
+          onSave={saveFavorites}
+          onReset={resetFavorites}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </div>
   );
 }

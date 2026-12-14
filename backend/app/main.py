@@ -16,7 +16,7 @@ from .cache import get_cache
 from .config import get_settings
 from .jobs import STAGE_LABELS, JobManager, spawn
 from .og import decode_wrapped, render_wrapped_og
-from .schemas import AnalyzeRequest, JobStatus, RecommendationRefresh
+from .schemas import AnalyzeRequest, FilmCard, JobStatus, RecommendationRefresh
 from .services.export import ExportError, parse_export
 
 settings = get_settings()
@@ -105,6 +105,45 @@ async def get_analyze(job_id: str) -> JobStatus:
     if job is None:
         raise HTTPException(status_code=404, detail="Unknown job id.")
     return _job_response(job)
+
+
+@app.get("/api/analyze/{job_id}/films", response_model=list[FilmCard])
+async def search_job_films(
+    job_id: str, q: str = "", limit: int = 60
+) -> list[FilmCard]:
+    """Search the analyzed library — used to pick your own top four."""
+    job = jobs.get(job_id)
+    if job is None or not job.enriched:
+        raise HTTPException(status_code=404, detail="Unknown job or no films available.")
+    query = q.strip().lower()
+    tokens = [t for t in query.split() if t]
+    hits = job.enriched
+    if tokens:
+        hits = [
+            f
+            for f in hits
+            if all(
+                token in f.title.lower() or (f.year is not None and token == str(f.year))
+                for token in tokens
+            )
+        ]
+    hits = sorted(
+        hits,
+        key=lambda f: (f.liked, f.rating or 0.0, 1 if f.tmdb else 0),
+        reverse=True,
+    )
+    limit = max(1, min(limit, 200))
+    return [
+        FilmCard(
+            slug=f.slug,
+            title=f.title,
+            year=f.year,
+            rating=f.rating,
+            liked=f.liked,
+            poster_url=f.tmdb.poster_url if f.tmdb else None,
+        )
+        for f in hits[:limit]
+    ]
 
 
 @app.post("/api/analyze/{job_id}/recommendations", response_model=RecommendationRefresh)

@@ -90,7 +90,7 @@ export default function App() {
         <div key={view} className="animate-fade-in">
           {done ? (
             <>
-              <Dashboard result={done} />
+              <Dashboard result={done} jobId={job?.job_id} />
               <div className="mx-auto max-w-6xl px-6">
                 <Recommendations
                   key={job?.job_id}

@@ -6,6 +6,7 @@ import asyncio
 from collections import Counter
 from collections.abc import Callable
 from datetime import date
+from typing import Literal
 
 from .cache import Cache
 from .config import Settings
@@ -219,6 +220,9 @@ async def _build_result(
         favorite_cards.append(
             card(f) if f else FilmCard(slug=w.slug, title=w.title, year=w.year)
         )
+    favorites_source: Literal["profile", "inferred"] = (
+        "profile" if favorite_cards else "inferred"
+    )
     if not favorite_cards:
         top = sorted(
             [f for f in enriched if _weight(f) > 0], key=_weight, reverse=True
@@ -293,6 +297,7 @@ async def _build_result(
         blind_spots=blind,
         recommendations_available=bool(recommendations),
         recommendations_note=note,
+        favorites_source=favorites_source,
         warnings=warnings,
     )
 
@@ -367,6 +372,7 @@ async def analyze_export(
         bio=library.bio,
         member_since=library.member_since,
         films=len(library.films),
+        favorite_films=library.favorites,
     )
     try:
         on_progress("import", "Reading your data export", 0.06)

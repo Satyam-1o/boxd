@@ -37,6 +37,8 @@ class ExportedLibrary:
     films: list[WatchedFilm] = field(default_factory=list)
     diary: list[DiaryEntry] = field(default_factory=list)
     watchlist: list[WatchlistFilm] = field(default_factory=list)
+    # Only present in some exports; used to restore the profile's pinned four.
+    favorites: list[WatchlistFilm] = field(default_factory=list)
     username: str | None = None
     display_name: str | None = None
     bio: str | None = None
@@ -137,6 +139,7 @@ def parse_export(data: bytes) -> ExportedLibrary:
     reviews = _rows(files, "reviews.csv")
     diary_rows = _rows(files, "diary.csv")
     watchlist_rows = _rows(files, "watchlist.csv")
+    favorite_rows = _rows(files, "favorites.csv", "likes/favorites.csv")
     liked_rows = _rows(files, "likes/films.csv") or _rows(files, "liked.csv")
 
     if not watched and not ratings and not diary_rows:
@@ -219,6 +222,18 @@ def parse_export(data: bytes) -> ExportedLibrary:
         if not title:
             continue
         library.watchlist.append(
+            WatchlistFilm(
+                slug=_slug(_row_get(row, "LetterboxdURI", "LetterboxdUri", "URI"), title),
+                title=title,
+                year=_year(_row_get(row, "Year")),
+            )
+        )
+
+    for row in favorite_rows:
+        title = _row_get(row, "Name", "Title")
+        if not title:
+            continue
+        library.favorites.append(
             WatchlistFilm(
                 slug=_slug(_row_get(row, "LetterboxdURI", "LetterboxdUri", "URI"), title),
                 title=title,

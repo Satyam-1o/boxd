@@ -32,6 +32,10 @@ server's IP.
    candidate pool from TMDB *similar*, *recommendations*, *discover*, and your
    watchlist. Already-watched films are excluded. Each pick gets a "why".
 
+Pinned favourite films aren't part of Letterboxd's export, so for imports the
+dashboard infers a top four from ratings and lets you pick your real four
+(saved in the browser, and shown on the Wrapped card + share link).
+
 All responses are cached on disk (`backend/cache.sqlite3`), so repeat runs are
 instant and Letterboxd is only hit on a cache miss.
 

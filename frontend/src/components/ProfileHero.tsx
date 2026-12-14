@@ -1,8 +1,14 @@
 import { Poster, Reveal, Section } from "./ui";
 import { ShareWrapped } from "./Wrapped";
-import type { AnalyzeResult } from "../types";
+import type { AnalyzeResult, FilmCard } from "../types";
 
-export function ProfileHeader({ result }: { result: AnalyzeResult }) {
+export function ProfileHeader({
+  result,
+  favorites,
+}: {
+  result: AnalyzeResult;
+  favorites: FilmCard[];
+}) {
   const { profile, stats } = result;
   const base = profile.username ? `https://letterboxd.com/${profile.username}/` : null;
   const links: [string, string][] = base
@@ -30,7 +36,7 @@ export function ProfileHeader({ result }: { result: AnalyzeResult }) {
               <h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
                 {profile.display_name ?? profile.username}
               </h1>
-              <ShareWrapped result={result} />
+              <ShareWrapped result={result} favorites={favorites} />
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg-muted">
               {profile.username && (
@@ -67,10 +73,36 @@ export function ProfileHeader({ result }: { result: AnalyzeResult }) {
   );
 }
 
-export function FavoriteFilms({ films }: { films: AnalyzeResult["favorite_films"] }) {
+export function FavoriteFilms({
+  films,
+  source = "profile",
+  onEdit,
+}: {
+  films: FilmCard[];
+  source?: "profile" | "inferred" | "custom";
+  onEdit?: () => void;
+}) {
   if (!films.length) return null;
+  const badge =
+    source === "custom" ? "your picks" : source === "inferred" ? "inferred" : "top 4";
   return (
-    <Section title="favorite films" action={<span className="text-[11px] text-fg-faint">top 4</span>}>
+    <Section
+      title="favorite films"
+      action={
+        <span className="flex items-center gap-3 text-[11px] text-fg-faint">
+          {badge}
+          {onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="text-fg-muted transition-colors hover:text-accent"
+            >
+              edit
+            </button>
+          )}
+        </span>
+      }
+    >
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {films.slice(0, 4).map((f, i) => (
           <Reveal key={f.slug} delay={i * 70}>
