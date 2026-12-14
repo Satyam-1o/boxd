@@ -1,16 +1,23 @@
 """Content-based recommendations.
 
-Builds a taste vector from the films a user rated highly / liked, gathers a
-candidate pool from TMDB (similar films, recommendations, and genre/keyword
-discover queries), then scores and reranks candidates — excluding anything the
-user has already watched.
+Builds an IDF-weighted taste vector from the films a user rated highly / liked,
+gathers a candidate pool from TMDB (similar films, recommendations, and
+genre/keyword discover queries), then ranks candidates by cosine similarity —
+excluding anything the user has already watched.
+
+Why IDF + cosine: raw overlap sums let one film with many labels dominate, and
+treat generic labels ("based on novel or book") the same as specific ones
+("Denis Villeneuve"). Weighting each label by its inverse document frequency
+and cosine-normalising both vectors fixes both, so ranking reflects *how
+specific* the shared signals are.
 """
 
 from __future__ import annotations
 
 import asyncio
+import math
 import random
-from collections import Counter, defaultdict
+from collections import Counter
 
 from ..schemas import EnrichedFilm, Recommendation, TmdbMovie, WatchlistFilm
 from .tmdb import JUNK_KEYWORDS, TmdbClient
@@ -29,52 +36,39 @@ def _film_weight(film: EnrichedFilm) -> float:
     return w
 
 
-def _normalize(weights: Counter) -> dict[str, float]:
-    positive = {k: v for k, v in weights.items() if v > 0}
-    norm = sum(v * v for v in positive.values()) ** 0.5
+def _labels(movie: TmdbMovie, people: bool = True) -> list[str]:
+    """Feature labels for a movie, namespaced by dimension."""
+    out = [f"g:{g}" for g in movie.genre_names]
+    out += [f"k:{k}" for k in movie.keywords if k not in JUNK_KEYWORDS]
+    if people:
+        out += [f"d:{d}" for d in movie.directors]
+        out += [f"c:{c}" for c in movie.cast]
+    return out
+
+
+def _unit(vec: dict[str, float]) -> dict[str, float]:
+    norm = math.sqrt(sum(v * v for v in vec.values()))
     if norm == 0:
         return {}
-    return {k: v / norm for k, v in positive.items()}
+    return {k: v / norm for k, v in vec.items()}
 
 
-def _build_taste(films: list[EnrichedFilm]) -> dict[str, dict[str, float]]:
-    genres: Counter[str] = Counter()
-    keywords: Counter[str] = Counter()
-    directors: Counter[str] = Counter()
-    cast: Counter[str] = Counter()
-    for f in films:
-        if not f.tmdb:
-            continue
-        w = _film_weight(f)
-        if w <= 0:
-            continue
-        for g in f.tmdb.genre_names:
-            genres[g] += w
-        for k in f.tmdb.keywords:
-            if k not in JUNK_KEYWORDS:
-                keywords[k] += w
-        for d in f.tmdb.directors:
-            directors[d] += w
-        for c in f.tmdb.cast:
-            cast[c] += w
-    return {
-        "genres": _normalize(genres),
-        "keywords": _normalize(keywords),
-        "directors": _normalize(directors),
-        "cast": _normalize(cast),
-    }
+def _cosine(a: dict[str, float], b: dict[str, float]) -> float:
+    if len(a) > len(b):
+        a, b = b, a
+    return sum(v * b.get(k, 0.0) for k, v in a.items())
 
 
-def _seed_films(
-    films: list[EnrichedFilm], rng: random.Random | None = None
-) -> list[EnrichedFilm]:
-    with_ids = [f for f in films if f.tmdb is not None]
-    with_ids.sort(key=_film_weight, reverse=True)
-    ranked = [f for f in with_ids if _film_weight(f) > 0] or with_ids
-    pool = ranked[: SEED_LIMIT * 3]
-    if rng is not None and len(pool) > SEED_LIMIT:
-        return rng.sample(pool, SEED_LIMIT)
-    return pool[:SEED_LIMIT]
+def quality(movie: TmdbMovie) -> float:
+    va = (movie.vote_average or 0) / 10.0
+    vc = movie.vote_count or 0
+    conf = min(1.0, vc / 3000.0)
+    return va * (0.5 + 0.5 * conf)
+
+
+def popularity_penalty(movie: TmdbMovie) -> float:
+    pop = movie.popularity or 0
+    return math.log10(pop + 1) / 20.0  # 0 .. ~0.15
 
 
 class _Candidate:
@@ -95,8 +89,23 @@ async def recommend(
     seed: int | None = None,
 ) -> list[Recommendation]:
     rng = random.Random(seed)
-    taste = _build_taste(films)
     watched_ids = {f.tmdb.tmdb_id for f in films if f.tmdb}
+
+    # --- raw taste (used to steer discover queries) --------------------
+    raw_genres: Counter[str] = Counter()
+    raw_keywords: Counter[str] = Counter()
+    for f in films:
+        if not f.tmdb:
+            continue
+        w = _film_weight(f)
+        if w <= 0:
+            continue
+        for g in f.tmdb.genre_names:
+            raw_genres[g] += w
+        for k in f.tmdb.keywords:
+            if k not in JUNK_KEYWORDS:
+                raw_keywords[k] += w
+
     seeds = _seed_films(films, rng if seed is not None else None)
 
     candidates: dict[int, _Candidate] = {}
@@ -111,7 +120,7 @@ async def recommend(
         if seed_title:
             c.seeds.add(seed_title)
 
-    # --- candidate pool: similar + recommendations for top seeds --------
+    # --- candidate pool: similar + recommendations for top seeds ---------
     async def seed_pool(film: EnrichedFilm) -> None:
         tid = film.tmdb.tmdb_id
         try:
@@ -128,9 +137,9 @@ async def recommend(
     if seeds:
         await asyncio.gather(*[seed_pool(f) for f in seeds])
 
-    # --- candidate pool: discover by favourite genres / keywords --------
-    top_genres = [g for g, _ in sorted(taste["genres"].items(), key=lambda kv: kv[1], reverse=True)][:3]
-    top_keywords = [k for k, _ in sorted(taste["keywords"].items(), key=lambda kv: kv[1], reverse=True)][:8]
+    # --- candidate pool: discover by favourite genres / keywords ---------
+    top_genres = [g for g, _ in raw_genres.most_common(3)]
+    top_keywords = [k for k, _ in raw_keywords.most_common(8)]
 
     from .tmdb import GENRES
 
@@ -182,8 +191,6 @@ async def recommend(
             add(m, "discover")
 
     # --- watchlist candidates -------------------------------------------
-    watchlist_candidates: list[TmdbMovie] = []
-
     async def resolve_watch(wf: WatchlistFilm) -> TmdbMovie | None:
         try:
             return await tmdb.search(wf.title, wf.year)
@@ -191,47 +198,55 @@ async def recommend(
             return None
 
     if watchlist:
-        resolved = await asyncio.gather(
-            *[resolve_watch(w) for w in watchlist[:20]]
-        )
+        resolved = await asyncio.gather(*[resolve_watch(w) for w in watchlist[:20]])
         for m in resolved:
             if m and m.tmdb_id not in watched_ids:
-                watchlist_candidates.append(m)
                 add(m, "watchlist")
 
     if not candidates:
         return []
 
-    # --- stage 1 scoring: genre / quality / popularity ------------------
-    def genre_sim(movie: TmdbMovie) -> float:
-        return sum(taste["genres"].get(g, 0.0) for g in movie.genre_names)
-
-    def quality(movie: TmdbMovie) -> float:
-        va = (movie.vote_average or 0) / 10.0
-        vc = movie.vote_count or 0
-        conf = min(1.0, vc / 3000.0)
-        return va * (0.5 + 0.5 * conf)
-
-    def popularity_penalty(movie: TmdbMovie) -> float:
-        import math
-
-        pop = movie.popularity or 0
-        return math.log10(pop + 1) / 20.0  # 0 .. ~0.15
-
+    # --- IDF weights over the corpus (user films + candidates) -----------
     pool = list(candidates.values())
-    stage1 = sorted(
-        pool,
+    df: Counter[str] = Counter()
+    for f in films:
+        if f.tmdb:
+            df.update(set(_labels(f.tmdb)))
+    for c in pool:
+        df.update(set(_labels(c.movie)))
+    n_docs = max(1, sum(1 for f in films if f.tmdb) + len(pool))
+
+    def idf(label: str) -> float:
+        return math.log((1 + n_docs) / (1 + df.get(label, 0))) + 1.0
+
+    taste_raw: Counter[str] = Counter()
+    for f in films:
+        if not f.tmdb:
+            continue
+        w = _film_weight(f)
+        if w <= 0:
+            continue
+        for label in _labels(f.tmdb):
+            taste_raw[label] += w * idf(label)
+    taste = _unit(dict(taste_raw))
+
+    def candidate_vec(c: _Candidate) -> dict[str, float]:
+        vec: dict[str, float] = {}
+        for label in _labels(c.movie):
+            vec[label] = idf(label)
+        return _unit(vec)
+
+    # --- stage 1: cheap genre-level cosine to pick who to enrich ---------
+    pool.sort(
         key=lambda c: (
-            0.6 * genre_sim(c.movie)
+            0.75 * _cosine(taste, candidate_vec(c))
             + 0.3 * quality(c.movie)
             - popularity_penalty(c.movie)
-            + (0.25 if c.source == "watchlist" else 0)
         ),
         reverse=True,
     )
-    refine = [c for c in stage1 if c.source != "watchlist"][:DETAIL_REFINE_LIMIT]
+    refine = [c for c in pool if c.source != "watchlist"][:DETAIL_REFINE_LIMIT]
 
-    # --- enrich top candidates with details for keyword/director signals -
     async def refine_one(c: _Candidate) -> None:
         try:
             detail = await tmdb.details(c.movie.tmdb_id)
@@ -242,23 +257,19 @@ async def recommend(
 
     await asyncio.gather(*[refine_one(c) for c in refine])
 
-    # --- stage 2 scoring ------------------------------------------------
+    # --- stage 2: full cosine with keywords/people ----------------------
     def full_score(c: _Candidate) -> float:
-        m = c.movie
-        s = 0.0
-        s += 0.55 * sum(taste["genres"].get(g, 0.0) for g in m.genre_names)
-        s += 0.20 * sum(taste["keywords"].get(k, 0.0) for k in m.keywords)
-        s += 0.15 * sum(taste["directors"].get(d, 0.0) for d in m.directors)
-        s += 0.10 * sum(taste["cast"].get(a, 0.0) for a in m.cast)
-        s += 0.35 * quality(m)
-        s -= popularity_penalty(m)
+        s = 0.85 * _cosine(taste, candidate_vec(c))
+        s += 0.30 * quality(c.movie)
+        s -= popularity_penalty(c.movie)
         if c.source == "watchlist":
-            s += 0.3
+            s += 0.15
         return s
 
     for c in pool:
         c.jitter = rng.uniform(-0.06, 0.06)
     ranked = sorted(pool, key=lambda c: full_score(c) * (1 + c.jitter), reverse=True)
+
     top: list[_Candidate] = []
     watchlist_picks = 0
     for c in ranked:
@@ -270,7 +281,6 @@ async def recommend(
         if len(top) >= limit:
             break
 
-    # min-max normalize match score for display
     scores = [full_score(c) for c in top]
     lo, hi = (min(scores), max(scores)) if scores else (0.0, 1.0)
 
@@ -298,29 +308,44 @@ async def recommend(
     return out
 
 
-def _reason(c: _Candidate, taste: dict[str, dict[str, float]]) -> str:
+def _pretty(label: str) -> str:
+    kind, _, name = label.partition(":")
+    if kind == "d":
+        return f"director {name}"
+    if kind == "c":
+        return name
+    return name
+
+
+def _reason(c: _Candidate, taste: dict[str, float]) -> str:
     if c.source == "watchlist":
         return "Already on your watchlist"
     m = c.movie
-    # best overlapping keywords / directors
-    matches: list[tuple[float, str]] = []
-    for k in m.keywords:
-        if k in taste["keywords"] and k not in JUNK_KEYWORDS:
-            matches.append((taste["keywords"][k], k))
-    for d in m.directors:
-        if d in taste["directors"]:
-            matches.append((taste["directors"][d] * 1.2, f"director {d}"))
-    matches.sort(reverse=True)
+    matches = sorted(
+        ((taste[lab], lab) for lab in _labels(m) if lab in taste),
+        reverse=True,
+    )
     if matches:
-        top = [label for _, label in matches[:2]]
-        return "Plays to your love of " + " and ".join(top)
-    genres = [g for g in m.genre_names if g in taste["genres"]]
+        labels = [_pretty(lab) for _, lab in matches[:2]]
+        return "Plays to your love of " + " and ".join(labels)
+    genres = [g for g in m.genre_names]
     if genres:
         return "Matches your taste in " + " & ".join(genres[:2])
     if c.seeds:
-        seed = sorted(c.seeds)[0]
-        return f"Similar to {seed}"
+        return f"Similar to {sorted(c.seeds)[0]}"
     return "Recommended for you"
+
+
+def _seed_films(
+    films: list[EnrichedFilm], rng: random.Random | None = None
+) -> list[EnrichedFilm]:
+    with_ids = [f for f in films if f.tmdb is not None]
+    with_ids.sort(key=_film_weight, reverse=True)
+    ranked = [f for f in with_ids if _film_weight(f) > 0] or with_ids
+    pool = ranked[: SEED_LIMIT * 3]
+    if rng is not None and len(pool) > SEED_LIMIT:
+        return rng.sample(pool, SEED_LIMIT)
+    return pool[:SEED_LIMIT]
 
 
 async def _keywords_to_ids(tmdb: TmdbClient, keywords: list[str]) -> list[int]:
