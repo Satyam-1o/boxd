@@ -4,13 +4,15 @@ import type { AnalyzeResult } from "../types";
 
 export function ProfileHeader({ result }: { result: AnalyzeResult }) {
   const { profile, stats } = result;
-  const base = `https://letterboxd.com/${profile.username}/`;
-  const links: [string, string][] = [
-    ["profile", profile.profile_url],
-    ["diary", base + "diary/"],
-    ["films", base + "films/"],
-    ["watchlist", base + "watchlist/"],
-  ];
+  const base = profile.username ? `https://letterboxd.com/${profile.username}/` : null;
+  const links: [string, string][] = base
+    ? [
+        ["profile", profile.profile_url || base],
+        ["diary", base + "diary/"],
+        ["films", base + "films/"],
+        ["watchlist", base + "watchlist/"],
+      ]
+    : [];
 
   return (
     <Reveal>
@@ -31,8 +33,12 @@ export function ProfileHeader({ result }: { result: AnalyzeResult }) {
               <ShareWrapped result={result} />
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg-muted">
-              <span>@{profile.username}</span>
-              <span className="text-fg-faint">·</span>
+              {profile.username && (
+                <>
+                  <span>@{profile.username}</span>
+                  <span className="text-fg-faint">·</span>
+                </>
+              )}
               <span>{(profile.films ?? stats.films_watched).toLocaleString()} films</span>
               {profile.member_since && (
                 <>

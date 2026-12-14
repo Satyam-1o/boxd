@@ -9,16 +9,22 @@ get recommendations for films you haven't watched.
 
 ## How it works
 
-1. **Scrape** the public Letterboxd pages + official RSS feed:
-   - `/USERNAME/films/page/N/` → every watched film (title, year, rating, like)
-   - `/USERNAME/diary/` → dated watch history (streaks, heatmaps)
-   - `/USERNAME/watchlist/` → watchlist
-   - `/USERNAME/rss/` → recent activity **including TMDB ids**
+Input is either a **public profile URL/username** (scraped) or an uploaded
+**Letterboxd data export** (ZIP of CSVs). The export path is the most reliable:
+it needs no scraping, so it keeps working even when Cloudflare challenges the
+server's IP.
+
+1. **Read** the library:
+   - scrape: `/USERNAME/films/page/N/`, `/USERNAME/diary/`,
+     `/USERNAME/watchlist/`, `/USERNAME/rss/` (recent activity **with TMDB ids**)
+   - export: `watched.csv`, `ratings.csv`, `diary.csv`, `watchlist.csv`,
+     `likes/films.csv`, `profile.csv`
 2. **Enrich** with TMDB (genres, directors, cast, keywords, runtime).
    `letterboxd.com` sits behind Cloudflare, which challenges datacenter IPs
    (e.g. AWS) with a JS step. The scraper uses `cloudscraper` to pass it and,
    if the profile root page is still challenged, degrades the header (name from
-   RSS, counts derived from the lists).
+   RSS, counts derived from the lists). When it is blocked outright, the app
+   points you at the export upload.
 3. **Stats** — totals, rating distribution, watch activity, decades, genres,
    directors/actors, languages/countries/themes, plus fun facts (deep cuts,
    contrarian ratings, comfort films).

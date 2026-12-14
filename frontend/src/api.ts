@@ -26,6 +26,16 @@ export async function startAnalyze(profile: string): Promise<JobStatus> {
   return json<JobStatus>(res);
 }
 
+export async function startExportAnalyze(file: File): Promise<JobStatus> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch(`${API_BASE}/api/analyze/export`, {
+    method: "POST",
+    body,
+  });
+  return json<JobStatus>(res);
+}
+
 export async function getJob(jobId: string): Promise<JobStatus> {
   const res = await fetch(`${API_BASE}/api/analyze/${jobId}`);
   return json<JobStatus>(res);

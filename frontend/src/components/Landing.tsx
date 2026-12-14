@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { ExportUpload } from "./ExportUpload";
 import { Pill, Reveal } from "./ui";
 
 const FEATURES = [
@@ -42,10 +43,12 @@ const STEPS = [
 
 export function Landing({
   onAnalyze,
+  onExport,
   loading,
   error,
 }: {
   onAnalyze: (profile: string) => void;
+  onExport: (file: File) => void;
   loading: boolean;
   error: string | null;
 }) {
@@ -111,6 +114,11 @@ export function Landing({
         </Reveal>
         <Reveal delay={240}>
           <div className="mt-9 max-w-xl">{form}</div>
+        </Reveal>
+        <Reveal delay={280}>
+          <div className="mt-3 max-w-xl">
+            <ExportUpload onExport={onExport} loading={loading} />
+          </div>
         </Reveal>
         {error && (
           <Reveal>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getJob, startAnalyze } from "../api";
+import { getJob, startAnalyze, startExportAnalyze } from "../api";
 import type { JobStatus } from "../types";
 
 interface AnalyzeState {
@@ -69,10 +69,29 @@ export function useAnalyze() {
     [poll, stop],
   );
 
+  const analyzeExport = useCallback(
+    async (file: File) => {
+      stop();
+      setState({ job: null, loading: true, error: null });
+      try {
+        const job = await startExportAnalyze(file);
+        setState((s) => ({ ...s, job }));
+        poll(job.job_id);
+      } catch (err) {
+        setState({
+          job: null,
+          loading: false,
+          error: err instanceof Error ? err.message : "Something went wrong",
+        });
+      }
+    },
+    [poll, stop],
+  );
+
   const reset = useCallback(() => {
     stop();
     setState({ job: null, loading: false, error: null });
   }, [stop]);
 
-  return { ...state, analyze, reset };
+  return { ...state, analyze, analyzeExport, reset };
 }

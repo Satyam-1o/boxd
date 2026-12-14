@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BlindSpots } from "./components/BlindSpots";
 import { Dashboard } from "./components/Dashboard";
+import { ExportUpload } from "./components/ExportUpload";
 import { Landing } from "./components/Landing";
 import { ProgressView } from "./components/ProgressView";
 import { Recommendations } from "./components/Recommendations";
@@ -17,7 +18,7 @@ function clearHash() {
 }
 
 export default function App() {
-  const { job, loading, error, analyze, reset } = useAnalyze();
+  const { job, loading, error, analyze, analyzeExport, reset } = useAnalyze();
   const [shared, setShared] = useState<WrappedView | null>(() => readWrappedFromLocation());
 
   useEffect(() => {
@@ -33,6 +34,15 @@ export default function App() {
       analyze(profile);
     },
     [analyze],
+  );
+
+  const handleExport = useCallback(
+    (file: File) => {
+      clearHash();
+      setShared(null);
+      analyzeExport(file);
+    },
+    [analyzeExport],
   );
 
   const handleReset = useCallback(() => {
@@ -95,22 +105,30 @@ export default function App() {
           ) : shared ? (
             <SharedWrapped view={shared} onOwn={handleReset} />
           ) : failure ? (
-            <div className="mx-auto max-w-xl px-6 py-28 text-center">
+            <div className="mx-auto max-w-xl px-6 py-24 text-center">
               <h2 className="text-xl text-fg">couldn't analyze that profile</h2>
-              <p className="mt-4 rounded-xl border border-accent-rust/40 bg-accent-rust/10 px-4 py-3 text-sm text-accent-rust">
+              <p className="mt-4 rounded-xl border border-accent-rust/40 bg-accent-rust/10 px-4 py-3 text-left text-sm text-accent-rust">
                 {failure}
               </p>
+              <div className="mt-5 text-left">
+                <ExportUpload onExport={handleExport} loading={loading} />
+              </div>
               <button
                 onClick={handleReset}
-                className="mt-8 rounded-lg bg-fg px-5 py-2 text-xs text-ink-bg transition-colors hover:bg-accent hover:text-white"
+                className="mt-6 rounded-lg bg-fg px-5 py-2 text-xs text-ink-bg transition-colors hover:bg-accent hover:text-white"
               >
-                try again
+                try another profile
               </button>
             </div>
           ) : showProgress ? (
             <ProgressView job={job} />
           ) : (
-            <Landing onAnalyze={handleAnalyze} loading={loading} error={error} />
+            <Landing
+              onAnalyze={handleAnalyze}
+              onExport={handleExport}
+              loading={loading}
+              error={error}
+            />
           )}
         </div>
       </main>

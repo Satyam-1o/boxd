@@ -2,7 +2,7 @@ import { Skeleton } from "./ui";
 import type { JobStatus } from "../types";
 
 const TIPS = [
-  "reading every film you've logged, page by page.",
+  "reading every film you've logged — from your profile or your export.",
   "your ratings and likes build the taste profile.",
   "posters, genres and directors come from tmdb.",
   "the diary powers the watch calendar and streaks.",

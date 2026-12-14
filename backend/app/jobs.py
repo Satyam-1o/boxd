@@ -6,15 +6,17 @@ import asyncio
 import uuid
 from dataclasses import dataclass, field
 
-from .analyze import analyze
+from .analyze import analyze, analyze_export
 from .cache import Cache
 from .config import Settings
 from .schemas import AnalyzeResult, EnrichedFilm, Recommendation, WatchlistFilm
+from .services.export import ExportedLibrary
 from .services.recommend import recommend
 from .services.tmdb import TmdbClient
 
 STAGE_LABELS = {
     "queued": "Queued",
+    "import": "Reading your data export",
     "profile": "Fetching profile",
     "library": "Reading your film library",
     "diary": "Reading your diary",
@@ -40,6 +42,8 @@ class Job:
     # kept so recommendations can be re-rolled without re-scraping
     enriched: list[EnrichedFilm] | None = None
     watchlist: list[WatchlistFilm] | None = None
+    # set for jobs started from an uploaded Letterboxd export
+    library: ExportedLibrary | None = None
 
 
 class JobManager:
@@ -50,6 +54,12 @@ class JobManager:
 
     def create(self, profile_input: str) -> Job:
         job = Job(id=uuid.uuid4().hex, profile_input=profile_input)
+        self._jobs[job.id] = job
+        return job
+
+    def create_export(self, library: ExportedLibrary) -> Job:
+        label = library.username or "letterboxd export"
+        job = Job(id=uuid.uuid4().hex, profile_input=label, library=library)
         self._jobs[job.id] = job
         return job
 
@@ -71,9 +81,18 @@ class JobManager:
             job.watchlist = watchlist
 
         try:
-            result = await analyze(
-                job.profile_input, self.cache, self.settings, on_progress, on_assets
-            )
+            if job.library is not None:
+                result = await analyze_export(
+                    job.library,
+                    self.cache,
+                    self.settings,
+                    on_progress,
+                    on_assets,
+                )
+            else:
+                result = await analyze(
+                    job.profile_input, self.cache, self.settings, on_progress, on_assets
+                )
             job.result = result
             job.status = "done"
             job.stage = "done"

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from html import escape as html_escape
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
@@ -17,6 +17,7 @@ from .config import get_settings
 from .jobs import STAGE_LABELS, JobManager, spawn
 from .og import decode_wrapped, render_wrapped_og
 from .schemas import AnalyzeRequest, JobStatus, RecommendationRefresh
+from .services.export import ExportError, parse_export
 
 settings = get_settings()
 cache = get_cache(settings.cache_db, default_ttl=settings.cache_ttl_hours * 3600)
@@ -70,6 +71,30 @@ async def start_analyze(payload: AnalyzeRequest) -> JobStatus:
         raise HTTPException(status_code=400, detail="Please provide a Letterboxd profile.")
     jobs.prune()
     job = jobs.create(payload.profile.strip())
+    spawn(jobs, job.id)
+    return _job_response(job)
+
+
+MAX_EXPORT_BYTES = 40 * 1024 * 1024
+
+
+@app.post("/api/analyze/export", response_model=JobStatus)
+async def start_analyze_export(file: UploadFile = File(...)) -> JobStatus:
+    """Analyze an uploaded Letterboxd data export (ZIP of CSVs)."""
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    if len(data) > MAX_EXPORT_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="That export is too large (40 MB max). Upload the .zip Letterboxd gives you.",
+        )
+    try:
+        library = parse_export(data)
+    except ExportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    jobs.prune()
+    job = jobs.create_export(library)
     spawn(jobs, job.id)
     return _job_response(job)
 
