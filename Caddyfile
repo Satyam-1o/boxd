@@ -1,6 +1,0 @@
-# Set DOMAIN to your real domain (DNS A record -> this server) for automatic
-# HTTPS. Falls back to localhost for local testing.
-{$DOMAIN:localhost} {
-	encode gzip zstd
-	reverse_proxy app:8010
-}

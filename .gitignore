@@ -12,6 +12,5 @@ node_modules/
 frontend/dist/
 frontend/.env
 
-# Deployment / compose
+# Local env
 .env
-.deploy-key.pem

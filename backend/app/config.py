@@ -32,21 +32,6 @@ class Settings(BaseSettings):
     max_pages: int = 200
     diary_max_pages: int = 60
 
-    # --- Letterboxd relay (Cloudflare Worker) ------------------------------
-    # Cloudflare challenges datacenter IPs (AWS) with a JS/managed challenge,
-    # so scraping directly fails there. When these are set, page requests go
-    # through a relay that fetches from Cloudflare's own network, which passes
-    # most of the time. Retries absorb the rest.
-    scraper_relay_url: str | None = None
-    scraper_relay_key: str | None = None
-    # Fail fast when the relay is in a bad state: retries rarely turn a hard
-    # challenge into a pass, and a 4-minute wait before the export hint is bad.
-    scraper_relay_attempts: int = 6
-    scraper_relay_concurrency: int = 1
-    # Minimum spacing between relay requests. Cloudflare's worker egress gets
-    # challenged for minutes if hammered, so pace requests and back off.
-    scraper_relay_interval: float = 1.2
-
     # --- TMDB enrichment ---------------------------------------------------
     # How many watched films to resolve/enrich with TMDB metadata.
     # 0 = enrich every film (slower, but posters/stats cover the full library).
@@ -64,8 +49,8 @@ class Settings(BaseSettings):
     # Public origin of the frontend, used for share-link redirects and OG tags.
     public_app_url: str = "http://localhost:5173"
 
-    # Directory of the built frontend to serve in production. If unset, the
-    # backend looks for ./static (Docker) then ../frontend/dist (local build).
+    # Directory of the built frontend to serve (optional — Vite serves it in
+    # dev). If unset, the backend looks for ../frontend/dist.
     static_dir: str | None = None
 
     cors_origins: list[str] = [
@@ -82,8 +67,7 @@ class Settings(BaseSettings):
         candidates: list[Path] = []
         if self.static_dir:
             candidates.append(Path(self.static_dir))
-        candidates.append(BASE_DIR / "static")  # Docker image location
-        candidates.append(BASE_DIR.parent / "frontend" / "dist")  # local build
+        candidates.append(BASE_DIR.parent / "frontend" / "dist")
         for candidate in candidates:
             if candidate.exists() and (candidate / "index.html").exists():
                 return candidate

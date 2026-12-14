@@ -129,7 +129,7 @@ async def _enrich(
 
 
 _BLOCKED_HINT = (
-    "Letterboxd is blocking this server with a Cloudflare challenge (HTTP 403), "
+    "Letterboxd is blocking this connection with a Cloudflare challenge (HTTP 403), "
     "so your profile can't be read right now. Upload your Letterboxd data export "
     "instead — it is instant and covers every film you've logged (Letterboxd → "
     "Settings → Data → Export)."

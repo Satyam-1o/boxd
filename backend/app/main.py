@@ -204,9 +204,9 @@ async def share_page(request: Request, w: str = "") -> HTMLResponse:
     return HTMLResponse(html)
 
 
-# --- static frontend (production build) --------------------------------
-# Mounted last so it never shadows the API or /w. Keeps everything on one
-# origin, which is what makes share-link OG previews work.
+# --- static frontend (built bundle) ------------------------------------
+# Mounted last so it never shadows the API or /w. Serving it from the same
+# origin keeps share-link OG previews working.
 _static = settings.resolved_static_dir
 if _static is not None:
     _assets = _static / "assets"
