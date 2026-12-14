@@ -59,15 +59,18 @@ which keeps `/api` and `/w` (share-link OG previews) working.
 
 1. Launch an EC2 instance (Ubuntu 24.04, e.g. `t4g.small`), open ports 22/80/443,
    and attach an Elastic IP.
-2. Point your domain's A record at that IP.
+2. Point a DNS **A record** for `boxd.satyyam.me` at that IP. If the domain is on
+   Cloudflare, set the record to **DNS only** (grey cloud) for the first boot so
+   Caddy can complete the Let's Encrypt challenge — you can re-enable the proxy
+   afterwards.
 3. Install Docker + the compose plugin, then:
    ```bash
    git clone <your-repo> && cd boxd
-   cp .env.example .env        # set TMDB_API_KEY, DOMAIN, PUBLIC_APP_URL
+   cp .env.example .env        # set TMDB_API_KEY (domain is preconfigured)
    docker compose up -d --build
    ```
-4. Caddy provisions a Let's Encrypt certificate automatically; the app is live at
-   `https://<DOMAIN>`.
+4. Caddy provisions a certificate automatically; the app is live at
+   `https://boxd.satyyam.me`.
 
 Notes:
 - The `cache` named volume (`/data/cache.sqlite3`) persists the scrape/TMDB cache.
